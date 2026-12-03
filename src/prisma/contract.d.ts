@@ -18,11 +18,11 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'ade2ddb67292e000e4dc0732c3b2380971cfc75f4d9966a0ff79f74a38a88f83'>;
+  StorageHashBase<'c3afd0a77739be7bee2fcf642dc47177580e70ac85dd8f7fbae08a22274bacfa'>;
 export type ExecutionHash =
-  ExecutionHashBase<'a646c1792326a570333ff3923c87a0d1d8e6d74f2ebd50a47ac33931261abc9a'>;
+  ExecutionHashBase<'a7d5d916c2bed197cc4a4471386023141d63e3e8101ba0e6ac5ddab669bda1ed'>;
 export type ProfileHash =
-  ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
+  ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
 
 export type CodecTypes = PgTypes;
 export type LaneCodecTypes = CodecTypes;
@@ -1033,24 +1033,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'ChiTietDonHang';
-                    readonly columns: readonly ['maKhoaHoc'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'KhoaHoc';
-                    readonly columns: readonly ['maKhoaHoc'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ChiTietDonHang';
                     readonly columns: readonly ['maGiangVien'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'NguoiDung';
                     readonly columns: readonly ['maNguoiDung'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ChiTietDonHang';
+                    readonly columns: readonly ['maKhoaHoc'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'KhoaHoc';
+                    readonly columns: readonly ['maKhoaHoc'];
                   };
                 },
               ];
@@ -1124,24 +1124,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'ChiTietGioHang';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'NguoiDung';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ChiTietGioHang';
                     readonly columns: readonly ['maKhoaHoc'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'KhoaHoc';
                     readonly columns: readonly ['maKhoaHoc'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ChiTietGioHang';
+                    readonly columns: readonly ['maNguoiDung'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'NguoiDung';
+                    readonly columns: readonly ['maNguoiDung'];
                   };
                 },
               ];
@@ -1224,24 +1224,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'ChungChi';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'NguoiDung';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ChungChi';
                     readonly columns: readonly ['maKhoaHoc'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'KhoaHoc';
                     readonly columns: readonly ['maKhoaHoc'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ChungChi';
+                    readonly columns: readonly ['maNguoiDung'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'NguoiDung';
+                    readonly columns: readonly ['maNguoiDung'];
                   };
                 },
               ];
@@ -1411,24 +1411,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'DangKyKhoaHoc';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'NguoiDung';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'DangKyKhoaHoc';
                     readonly columns: readonly ['maKhoaHoc'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'KhoaHoc';
                     readonly columns: readonly ['maKhoaHoc'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'DangKyKhoaHoc';
+                    readonly columns: readonly ['maNguoiDung'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'NguoiDung';
+                    readonly columns: readonly ['maNguoiDung'];
                   };
                 },
               ];
@@ -1524,24 +1524,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'DanhGia';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'NguoiDung';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'DanhGia';
                     readonly columns: readonly ['maKhoaHoc'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'KhoaHoc';
                     readonly columns: readonly ['maKhoaHoc'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'DanhGia';
+                    readonly columns: readonly ['maNguoiDung'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'NguoiDung';
+                    readonly columns: readonly ['maNguoiDung'];
                   };
                 },
               ];
@@ -1712,24 +1712,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'DonHang';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'NguoiDung';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'DonHang';
                     readonly columns: readonly ['maGiamGia'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'MaGiamGia';
                     readonly columns: readonly ['maGiamGia'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'DonHang';
+                    readonly columns: readonly ['maNguoiDung'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'NguoiDung';
+                    readonly columns: readonly ['maNguoiDung'];
                   };
                 },
               ];
@@ -1878,24 +1878,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'KhoaHoc';
-                    readonly columns: readonly ['maGiangVien'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'NguoiDung';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'KhoaHoc';
                     readonly columns: readonly ['maDanhMuc'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'DanhMuc';
                     readonly columns: readonly ['maDanhMuc'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'KhoaHoc';
+                    readonly columns: readonly ['maGiangVien'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'NguoiDung';
+                    readonly columns: readonly ['maNguoiDung'];
                   };
                 },
               ];
@@ -2444,24 +2444,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'ThuNhapGiangVien';
-                    readonly columns: readonly ['maChiTietDonHang'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ChiTietDonHang';
-                    readonly columns: readonly ['maChiTietDonHang'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ThuNhapGiangVien';
                     readonly columns: readonly ['maGiangVien'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'NguoiDung';
                     readonly columns: readonly ['maNguoiDung'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ThuNhapGiangVien';
+                    readonly columns: readonly ['maChiTietDonHang'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ChiTietDonHang';
+                    readonly columns: readonly ['maChiTietDonHang'];
                   };
                 },
               ];
@@ -2552,24 +2552,24 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'TienDoBaiHoc';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'NguoiDung';
-                    readonly columns: readonly ['maNguoiDung'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'TienDoBaiHoc';
                     readonly columns: readonly ['maBaiHoc'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'BaiHoc';
                     readonly columns: readonly ['maBaiHoc'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'TienDoBaiHoc';
+                    readonly columns: readonly ['maNguoiDung'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'NguoiDung';
+                    readonly columns: readonly ['maNguoiDung'];
                   };
                 },
               ];
@@ -4996,37 +4996,28 @@ type ContractBase = Omit<
       };
     };
   };
-  readonly capabilities: {
-    readonly postgres: {
-      readonly distinctOn: true;
-      readonly forKeyShare: true;
-      readonly forNoKeyUpdate: true;
-      readonly jsonAgg: true;
-      readonly lateral: true;
-      readonly limit: true;
-      readonly orderBy: true;
-      readonly returning: true;
-    };
-    readonly sql: {
-      readonly checkConstraint: true;
-      readonly defaultInInsert: true;
-      readonly enums: true;
-      readonly forShare: true;
-      readonly forUpdate: true;
-      readonly insertOnConflictSkip: true;
-      readonly insertOnConflictTarget: true;
-      readonly insertOnConflictWithoutTarget: true;
-      readonly jsonAgg: true;
-      readonly jsonAggWithoutTruncation: true;
-      readonly lateral: true;
-      readonly lockNowait: true;
-      readonly lockOf: true;
-      readonly lockSkipLocked: true;
-      readonly outerReferencesInDerivedTables: true;
-      readonly returning: true;
-      readonly scalarList: true;
-    };
-  };
+  readonly requiredCapabilities: readonly (
+    | 'conn.interactiveTransactions'
+    | 'db.checkConstraint'
+    | 'db.defaultInInsert'
+    | 'db.distinctOn'
+    | 'db.forKeyShare'
+    | 'db.forNoKeyUpdate'
+    | 'db.forShare'
+    | 'db.forUpdate'
+    | 'db.insertOnConflictSkip'
+    | 'db.insertOnConflictTarget'
+    | 'db.insertOnConflictWithoutTarget'
+    | 'db.jsonAgg'
+    | 'db.jsonAggWithoutTruncation'
+    | 'db.lateral'
+    | 'db.lockNowait'
+    | 'db.lockOf'
+    | 'db.lockSkipLocked'
+    | 'db.outerReferencesInDerivedTables'
+    | 'db.returning'
+    | 'db.scalarList'
+  )[];
   readonly extensions: {};
   readonly execution: {
     readonly executionHash: ExecutionHash;

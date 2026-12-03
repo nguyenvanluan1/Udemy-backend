@@ -1,8 +1,8 @@
 {
-  "schemaVersion": "1",
+  "formatVersion": 1,
   "targetFamily": "sql",
   "target": "postgres",
-  "profileHash": "3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2",
+  "profileHash": "acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310",
   "roots": {
     "BaiHoc": {
       "model": "BaiHoc",
@@ -3625,25 +3625,6 @@
                 },
                 {
                   "index": {
-                    "name": "ChiTietDonHang_maKhoaHoc_idx_51958d0f"
-                  },
-                  "source": {
-                    "columns": [
-                      "maKhoaHoc"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ChiTietDonHang"
-                  },
-                  "target": {
-                    "columns": [
-                      "maKhoaHoc"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "KhoaHoc"
-                  }
-                },
-                {
-                  "index": {
                     "name": "ChiTietDonHang_maGiangVien_idx_36955433"
                   },
                   "source": {
@@ -3659,6 +3640,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "NguoiDung"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "ChiTietDonHang_maKhoaHoc_idx_51958d0f"
+                  },
+                  "source": {
+                    "columns": [
+                      "maKhoaHoc"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ChiTietDonHang"
+                  },
+                  "target": {
+                    "columns": [
+                      "maKhoaHoc"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "KhoaHoc"
                   }
                 }
               ],
@@ -3752,25 +3752,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "ChiTietGioHang_maNguoiDung_idx_8224d296"
-                  },
-                  "source": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ChiTietGioHang"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
-                  }
-                },
-                {
-                  "index": {
                     "name": "ChiTietGioHang_maKhoaHoc_idx_51958d0f"
                   },
                   "source": {
@@ -3786,6 +3767,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "KhoaHoc"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "ChiTietGioHang_maNguoiDung_idx_8224d296"
+                  },
+                  "source": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ChiTietGioHang"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -3883,25 +3883,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "ChungChi_maNguoiDung_idx_8224d296"
-                  },
-                  "source": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ChungChi"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
-                  }
-                },
-                {
-                  "index": {
                     "name": "ChungChi_maKhoaHoc_idx_51958d0f"
                   },
                   "source": {
@@ -3917,6 +3898,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "KhoaHoc"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "ChungChi_maNguoiDung_idx_8224d296"
+                  },
+                  "source": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ChungChi"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -4148,25 +4148,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "DangKyKhoaHoc_maNguoiDung_idx_8224d296"
-                  },
-                  "source": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "DangKyKhoaHoc"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
-                  }
-                },
-                {
-                  "index": {
                     "name": "DangKyKhoaHoc_maKhoaHoc_idx_51958d0f"
                   },
                   "source": {
@@ -4182,6 +4163,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "KhoaHoc"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "DangKyKhoaHoc_maNguoiDung_idx_8224d296"
+                  },
+                  "source": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "DangKyKhoaHoc"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -4306,25 +4306,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "DanhGia_maNguoiDung_idx_8224d296"
-                  },
-                  "source": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "DanhGia"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
-                  }
-                },
-                {
-                  "index": {
                     "name": "DanhGia_maKhoaHoc_idx_51958d0f"
                   },
                   "source": {
@@ -4340,6 +4321,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "KhoaHoc"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "DanhGia_maNguoiDung_idx_8224d296"
+                  },
+                  "source": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "DanhGia"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -4552,25 +4552,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "DonHang_maNguoiDung_idx_8224d296"
-                  },
-                  "source": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "DonHang"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
-                  }
-                },
-                {
-                  "index": {
                     "name": "DonHang_maGiamGia_idx_90db25c6"
                   },
                   "source": {
@@ -4586,6 +4567,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "MaGiamGia"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "DonHang_maNguoiDung_idx_8224d296"
+                  },
+                  "source": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "DonHang"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -4756,25 +4756,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "KhoaHoc_maGiangVien_idx_36955433"
-                  },
-                  "source": {
-                    "columns": [
-                      "maGiangVien"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "KhoaHoc"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
-                  }
-                },
-                {
-                  "index": {
                     "name": "KhoaHoc_maDanhMuc_idx_46c2ecf6"
                   },
                   "source": {
@@ -4790,6 +4771,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "DanhMuc"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "KhoaHoc_maGiangVien_idx_36955433"
+                  },
+                  "source": {
+                    "columns": [
+                      "maGiangVien"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "KhoaHoc"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -5510,6 +5510,25 @@
               "foreignKeys": [
                 {
                   "index": {
+                    "name": "ThuNhapGiangVien_maGiangVien_idx_36955433"
+                  },
+                  "source": {
+                    "columns": [
+                      "maGiangVien"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ThuNhapGiangVien"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
+                  }
+                },
+                {
+                  "index": {
                     "unique": [
                       "maChiTietDonHang"
                     ]
@@ -5527,25 +5546,6 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "ChiTietDonHang"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "ThuNhapGiangVien_maGiangVien_idx_36955433"
-                  },
-                  "source": {
-                    "columns": [
-                      "maGiangVien"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ThuNhapGiangVien"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -5646,25 +5646,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "TienDoBaiHoc_maNguoiDung_idx_8224d296"
-                  },
-                  "source": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "TienDoBaiHoc"
-                  },
-                  "target": {
-                    "columns": [
-                      "maNguoiDung"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "NguoiDung"
-                  }
-                },
-                {
-                  "index": {
                     "name": "TienDoBaiHoc_maBaiHoc_idx_55250928"
                   },
                   "source": {
@@ -5680,6 +5661,25 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "BaiHoc"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "TienDoBaiHoc_maNguoiDung_idx_8224d296"
+                  },
+                  "source": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "TienDoBaiHoc"
+                  },
+                  "target": {
+                    "columns": [
+                      "maNguoiDung"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "NguoiDung"
                   }
                 }
               ],
@@ -6039,10 +6039,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ade2ddb67292e000e4dc0732c3b2380971cfc75f4d9966a0ff79f74a38a88f83"
+    "storageHash": "c3afd0a77739be7bee2fcf642dc47177580e70ac85dd8f7fbae08a22274bacfa"
   },
   "execution": {
-    "executionHash": "a646c1792326a570333ff3923c87a0d1d8e6d74f2ebd50a47ac33931261abc9a",
+    "executionHash": "a7d5d916c2bed197cc4a4471386023141d63e3e8101ba0e6ac5ddab669bda1ed",
     "mutations": {
       "defaults": [
         {
@@ -6678,37 +6678,28 @@
       ]
     }
   },
-  "capabilities": {
-    "postgres": {
-      "distinctOn": true,
-      "forKeyShare": true,
-      "forNoKeyUpdate": true,
-      "jsonAgg": true,
-      "lateral": true,
-      "limit": true,
-      "orderBy": true,
-      "returning": true
-    },
-    "sql": {
-      "checkConstraint": true,
-      "defaultInInsert": true,
-      "enums": true,
-      "forShare": true,
-      "forUpdate": true,
-      "insertOnConflictSkip": true,
-      "insertOnConflictTarget": true,
-      "insertOnConflictWithoutTarget": true,
-      "jsonAgg": true,
-      "jsonAggWithoutTruncation": true,
-      "lateral": true,
-      "lockNowait": true,
-      "lockOf": true,
-      "lockSkipLocked": true,
-      "outerReferencesInDerivedTables": true,
-      "returning": true,
-      "scalarList": true
-    }
-  },
+  "requiredCapabilities": [
+    "conn.interactiveTransactions",
+    "db.checkConstraint",
+    "db.defaultInInsert",
+    "db.distinctOn",
+    "db.forKeyShare",
+    "db.forNoKeyUpdate",
+    "db.forShare",
+    "db.forUpdate",
+    "db.insertOnConflictSkip",
+    "db.insertOnConflictTarget",
+    "db.insertOnConflictWithoutTarget",
+    "db.jsonAgg",
+    "db.jsonAggWithoutTruncation",
+    "db.lateral",
+    "db.lockNowait",
+    "db.lockOf",
+    "db.lockSkipLocked",
+    "db.outerReferencesInDerivedTables",
+    "db.returning",
+    "db.scalarList"
+  ],
   "extensions": {},
   "meta": {},
   "_generated": {
