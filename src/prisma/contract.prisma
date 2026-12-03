@@ -1,0 +1,372 @@
+// use prisma-8
+
+enum TrangThaiNguoiDung {
+  HoatDong
+  NgungHoatDong
+  BiKhoa
+}
+
+enum TrangThaiKhoaHoc {
+  BanNhap
+  ChoDuyet
+  DaDuyet
+  TuChoi
+  NgungBan
+}
+
+enum LoaiBaiHoc {
+  Video
+  TaiLieu
+  VanBan
+}
+
+enum LoaiGiamGia {
+  PhanTram
+  TienMat
+}
+
+enum TrangThaiDonHang {
+  ChoThanhToan
+  DaThanhToan
+  DaHuy
+  HetHan
+  HoanTienMotPhan
+  DaHoanTien
+}
+
+enum CongThanhToan {
+  VNPAY
+  MOMO
+}
+
+enum TrangThaiThanhToan {
+  ChoXuLy
+  ThanhCong
+  ThatBai
+  DaHuy
+  DaHoanTien
+  HoanTienMotPhan
+}
+
+enum TrangThaiDangKy {
+  DangHoc
+  HoanThanh
+  DaThuHoi
+}
+
+enum TrangThaiHoanTien {
+  ChoDuyet
+  DaChapNhan
+  TuChoi
+  DangXuLy
+  ThanhCong
+  ThatBai
+}
+
+enum TrangThaiThuNhap {
+  DaGhiNhan
+  DaDieuChinh
+}
+
+enum TrangThaiDanhGia {
+  HienThi
+  An
+}
+
+model VaiTro {
+  maVaiTro  Int        @id @default(autoincrement())
+  tenVaiTro String     @unique
+  moTa      String?
+  nguoiDung NguoiDung[]
+  createdAt DateTime   @default(now()) @onCreate(now())
+  updatedAt temporal.UpdatedAt
+}
+
+model NguoiDung {
+  maNguoiDung      Int                 @id @default(autoincrement())
+  maVaiTro         Int
+  vaiTro           VaiTro              @relation(fields: [maVaiTro], references: [maVaiTro])
+  hoTen            String
+  email            String              @unique
+  matKhau          String
+  anhDaiDien       String?
+  gioiThieu        String?
+  trangThai        TrangThaiNguoiDung  @default(HoatDong)
+  ngayTao          DateTime            @default(now())
+  khoaHocGiangDay  KhoaHoc[]           @relation("GiangVienKhoaHoc")
+  chiTietGioHang   ChiTietGioHang[]
+  donHang          DonHang[]
+  chiTietDonHangGV ChiTietDonHang[]    @relation("GiangVienChiTietDonHang")
+  lichSuMaGiamGia  LichSuSuDungMa[]
+  dangKyKhoaHoc    DangKyKhoaHoc[]
+  tienDoBaiHoc     TienDoBaiHoc[]
+  yeuCauHoanTien   YeuCauHoanTien[]
+  thuNhapGiangVien ThuNhapGiangVien[]  @relation("GiangVienThuNhap")
+  danhGia          DanhGia[]
+  chungChi         ChungChi[]
+  createdAt        DateTime            @default(now()) @onCreate(now())
+  updatedAt        temporal.UpdatedAt
+}
+
+model DanhMuc {
+  maDanhMuc  Int        @id @default(autoincrement())
+  tenDanhMuc String
+  duongDan   String     @unique
+  moTa       String?
+  ngayTao    DateTime   @default(now())
+  khoaHoc    KhoaHoc[]
+  createdAt  DateTime   @default(now()) @onCreate(now())
+  updatedAt  temporal.UpdatedAt
+}
+
+model KhoaHoc {
+  maKhoaHoc      Int              @id @default(autoincrement())
+  maGiangVien    Int
+  giangVien      NguoiDung        @relation("GiangVienKhoaHoc", fields: [maGiangVien], references: [maNguoiDung])
+  maDanhMuc      Int
+  danhMuc        DanhMuc          @relation(fields: [maDanhMuc], references: [maDanhMuc])
+  tenKhoaHoc     String
+  duongDan       String           @unique
+  moTaNgan       String?
+  moTaChiTiet    String?
+  anhBia         String?
+  giaGoc         Decimal          @default(0)
+  giaKhuyenMai   Decimal?
+  trinhDo        String?
+  trangThai      TrangThaiKhoaHoc @default(BanNhap)
+  lyDoTuChoi     String?
+  ngayXuatBan    DateTime?
+  ngayTao        DateTime         @default(now())
+  chuongHoc      ChuongHoc[]
+  chiTietGioHang ChiTietGioHang[]
+  chiTietDonHang ChiTietDonHang[]
+  dangKyKhoaHoc  DangKyKhoaHoc[]
+  danhGia        DanhGia[]
+  chungChi       ChungChi[]
+  createdAt      DateTime         @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
+}
+
+model ChuongHoc {
+  maChuongHoc Int        @id @default(autoincrement())
+  maKhoaHoc   Int
+  khoaHoc     KhoaHoc    @relation(fields: [maKhoaHoc], references: [maKhoaHoc])
+  tenChuong   String
+  thuTu       Int
+  ngayTao     DateTime   @default(now())
+  baiHoc      BaiHoc[]
+  createdAt   DateTime   @default(now()) @onCreate(now())
+  updatedAt   temporal.UpdatedAt
+
+  @@unique([maKhoaHoc, thuTu])
+}
+
+model BaiHoc {
+  maBaiHoc         Int            @id @default(autoincrement())
+  maChuongHoc      Int
+  chuongHoc        ChuongHoc      @relation(fields: [maChuongHoc], references: [maChuongHoc])
+  tenBaiHoc        String
+  loaiBaiHoc       LoaiBaiHoc
+  duongDanNoiDung  String?
+  noiDungVanBan    String?
+  thoiLuongGiay    Int            @default(0)
+  laBaiHocXemThu   Boolean        @default(false)
+  batBuocHoanThanh Boolean        @default(true)
+  thuTu            Int
+  ngayTao          DateTime       @default(now())
+  tienDoBaiHoc     TienDoBaiHoc[]
+  createdAt        DateTime       @default(now()) @onCreate(now())
+  updatedAt        temporal.UpdatedAt
+
+  @@unique([maChuongHoc, thuTu])
+}
+
+model ChiTietGioHang {
+  maChiTietGioHang Int       @id @default(autoincrement())
+  maNguoiDung      Int
+  nguoiDung        NguoiDung @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maKhoaHoc        Int
+  khoaHoc          KhoaHoc   @relation(fields: [maKhoaHoc], references: [maKhoaHoc])
+  ngayThem         DateTime  @default(now())
+  createdAt        DateTime  @default(now()) @onCreate(now())
+  updatedAt        temporal.UpdatedAt
+
+  @@unique([maNguoiDung, maKhoaHoc])
+}
+
+model MaGiamGia {
+  maGiamGia       Int              @id @default(autoincrement())
+  maCode          String           @unique
+  loaiGiamGia     LoaiGiamGia
+  giaTriGiam      Decimal
+  giamToiDa       Decimal?
+  donHangToiThieu Decimal          @default(0)
+  soLuongSuDung   Int?
+  soLanDaSuDung   Int              @default(0)
+  ngayBatDau      DateTime
+  ngayKetThuc     DateTime
+  dangHoatDong    Boolean          @default(true)
+  donHang         DonHang[]
+  lichSuSuDung    LichSuSuDungMa[]
+  createdAt       DateTime         @default(now()) @onCreate(now())
+  updatedAt       temporal.UpdatedAt
+}
+
+model DonHang {
+  maDonHang      Int              @id @default(autoincrement())
+  maNguoiDung    Int
+  nguoiDung      NguoiDung        @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maGiamGia      Int?
+  maGiamGiaRef   MaGiamGia?       @relation(fields: [maGiamGia], references: [maGiamGia])
+  maDonHangCode  String           @unique
+  tongTienGoc    Decimal
+  soTienGiam     Decimal          @default(0)
+  tongThanhToan  Decimal
+  trangThai      TrangThaiDonHang @default(ChoThanhToan)
+  ngayTao        DateTime         @default(now())
+  chiTietDonHang ChiTietDonHang[]
+  thanhToan      ThanhToan[]
+  lichSuMa       LichSuSuDungMa?
+  yeuCauHoanTien YeuCauHoanTien[]
+  createdAt      DateTime         @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
+}
+
+model ChiTietDonHang {
+  maChiTietDonHang        Int               @id @default(autoincrement())
+  maDonHang               Int
+  donHang                 DonHang           @relation(fields: [maDonHang], references: [maDonHang])
+  maKhoaHoc               Int
+  khoaHoc                 KhoaHoc           @relation(fields: [maKhoaHoc], references: [maKhoaHoc])
+  maGiangVien             Int
+  giangVien               NguoiDung         @relation("GiangVienChiTietDonHang", fields: [maGiangVien], references: [maNguoiDung])
+  tenKhoaHocTaiThoiDiemMua String
+  giaGoc                  Decimal
+  soTienGiam              Decimal           @default(0)
+  thanhTien               Decimal
+  thuNhapGiangVien        ThuNhapGiangVien?
+  createdAt               DateTime          @default(now()) @onCreate(now())
+  updatedAt               temporal.UpdatedAt
+}
+
+model ThanhToan {
+  maThanhToan           Int                @id @default(autoincrement())
+  maDonHang             Int
+  donHang               DonHang            @relation(fields: [maDonHang], references: [maDonHang])
+  congThanhToan         CongThanhToan
+  maGiaoDich            String?            @unique
+  maThamChieuNhaCungCap String?
+  soTien                Decimal
+  donViTienTe           String             @default("VND")
+  trangThai             TrangThaiThanhToan @default(ChoXuLy)
+  ngayThanhToan         DateTime?
+  ngayTao               DateTime           @default(now())
+  createdAt             DateTime           @default(now()) @onCreate(now())
+  updatedAt             temporal.UpdatedAt
+}
+
+model LichSuSuDungMa {
+  maLichSu       Int       @id @default(autoincrement())
+  maGiamGia      Int
+  maGiamGiaRef   MaGiamGia @relation(fields: [maGiamGia], references: [maGiamGia])
+  maNguoiDung    Int
+  nguoiDung      NguoiDung @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maDonHang      Int       @unique
+  donHang        DonHang   @relation(fields: [maDonHang], references: [maDonHang])
+  soTienDuocGiam Decimal
+  ngaySuDung     DateTime  @default(now())
+  createdAt      DateTime  @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
+}
+
+model DangKyKhoaHoc {
+  maDangKy      Int             @id @default(autoincrement())
+  maNguoiDung   Int
+  nguoiDung     NguoiDung       @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maKhoaHoc     Int
+  khoaHoc       KhoaHoc         @relation(fields: [maKhoaHoc], references: [maKhoaHoc])
+  trangThai     TrangThaiDangKy @default(DangHoc)
+  ngayDangKy    DateTime        @default(now())
+  ngayHoanThanh DateTime?
+  createdAt     DateTime        @default(now()) @onCreate(now())
+  updatedAt     temporal.UpdatedAt
+
+  @@unique([maNguoiDung, maKhoaHoc])
+}
+
+model TienDoBaiHoc {
+  maTienDo      Int       @id @default(autoincrement())
+  maNguoiDung   Int
+  nguoiDung     NguoiDung @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maBaiHoc      Int
+  baiHoc        BaiHoc    @relation(fields: [maBaiHoc], references: [maBaiHoc])
+  daHoanThanh   Boolean   @default(false)
+  ngayHoanThanh DateTime?
+  lanTruyCapCuoi DateTime @default(now())
+  createdAt     DateTime  @default(now()) @onCreate(now())
+  updatedAt     temporal.UpdatedAt
+
+  @@unique([maNguoiDung, maBaiHoc])
+}
+
+model YeuCauHoanTien {
+  maYeuCau      Int              @id @default(autoincrement())
+  maDonHang     Int
+  donHang       DonHang          @relation(fields: [maDonHang], references: [maDonHang])
+  maNguoiDung   Int
+  nguoiDung     NguoiDung        @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  lyDo          String
+  trangThai     TrangThaiHoanTien @default(ChoDuyet)
+  ghiChuQuanTri String?
+  soTienHoan    Decimal?
+  ngayYeuCau    DateTime         @default(now())
+  ngayXuLy      DateTime?
+  createdAt     DateTime         @default(now()) @onCreate(now())
+  updatedAt     temporal.UpdatedAt
+}
+
+model ThuNhapGiangVien {
+  maThuNhap        Int              @id @default(autoincrement())
+  maChiTietDonHang Int              @unique
+  chiTietDonHang   ChiTietDonHang   @relation(fields: [maChiTietDonHang], references: [maChiTietDonHang])
+  maGiangVien      Int
+  giangVien        NguoiDung        @relation("GiangVienThuNhap", fields: [maGiangVien], references: [maNguoiDung])
+  doanhThuGoc      Decimal
+  tyLeHoaHong      Decimal
+  tienHoaHong      Decimal
+  thuNhapThucNhan  Decimal
+  trangThai        TrangThaiThuNhap @default(DaGhiNhan)
+  ngayTao          DateTime         @default(now())
+  createdAt        DateTime         @default(now()) @onCreate(now())
+  updatedAt        temporal.UpdatedAt
+}
+
+model DanhGia {
+  maDanhGia  Int              @id @default(autoincrement())
+  maNguoiDung Int
+  nguoiDung  NguoiDung        @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maKhoaHoc  Int
+  khoaHoc    KhoaHoc          @relation(fields: [maKhoaHoc], references: [maKhoaHoc])
+  soSao      Int
+  binhLuan   String?
+  trangThai  TrangThaiDanhGia @default(HienThi)
+  ngayTao    DateTime         @default(now())
+  createdAt  DateTime         @default(now()) @onCreate(now())
+  updatedAt  temporal.UpdatedAt
+
+  @@unique([maNguoiDung, maKhoaHoc])
+}
+
+model ChungChi {
+  maChungChi     Int       @id @default(autoincrement())
+  maNguoiDung    Int
+  nguoiDung      NguoiDung @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maKhoaHoc      Int
+  khoaHoc        KhoaHoc   @relation(fields: [maKhoaHoc], references: [maKhoaHoc])
+  maChungChiCode String    @unique
+  ngayCap        DateTime  @default(now())
+  createdAt      DateTime  @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
+
+  @@unique([maNguoiDung, maKhoaHoc])
+}
