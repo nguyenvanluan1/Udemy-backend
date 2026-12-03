@@ -9,4 +9,14 @@ export class AppController {
   getHello(): string {
     return this.appService.getHello();
   }
+
+  @Get('test/vai-tro')
+  testVaiTro() {
+    return this.appService.testReadVaiTro();
+  }
+
+  @Get('test/danh-muc')
+  testDanhMuc() {
+    return this.appService.testReadDanhMuc();
+  }
 }
