@@ -1,0 +1,279 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { CouponsService } from '../coupons/coupons.service';
+import { roundMoney, toNumber } from '../common/utils/money.util';
+
+@Injectable()
+export class CartService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly couponsService: CouponsService,
+  ) {}
+
+  async getCart(maNguoiDung: number, maCode?: string) {
+    const rawItems = await this.prisma.db.orm.public.ChiTietGioHang.where({
+      maNguoiDung,
+    })
+      .include('khoaHoc', (kh) =>
+        kh
+          .include('giangVien', (gv) =>
+            gv.select('maNguoiDung', 'hoTen', 'anhDaiDien'),
+          )
+          .include('danhMuc', (dm) =>
+            dm.select('maDanhMuc', 'tenDanhMuc', 'duongDan'),
+          ),
+      )
+      .orderBy((c) => c.ngayThem.desc())
+      .all();
+
+    const items = rawItems.map((row) => {
+      const kh = row.khoaHoc;
+      const giaGoc = toNumber(kh?.giaGoc);
+      const giaKhuyenMai =
+        kh?.giaKhuyenMai !== null && kh?.giaKhuyenMai !== undefined
+          ? toNumber(kh.giaKhuyenMai)
+          : null;
+      const giaBanHienTai = giaKhuyenMai ?? giaGoc;
+
+      return {
+        maChiTietGioHang: row.maChiTietGioHang,
+        maKhoaHoc: row.maKhoaHoc,
+        ngayThem: row.ngayThem,
+        khoaHoc: kh
+          ? {
+              maKhoaHoc: kh.maKhoaHoc,
+              tenKhoaHoc: kh.tenKhoaHoc,
+              duongDan: kh.duongDan,
+              moTaNgan: kh.moTaNgan,
+              anhBia: kh.anhBia,
+              trinhDo: kh.trinhDo,
+              trangThai: kh.trangThai,
+              giaGoc,
+              giaKhuyenMai,
+              giaBanHienTai,
+              giangVien: kh.giangVien ?? null,
+              danhMuc: kh.danhMuc ?? null,
+            }
+          : null,
+      };
+    });
+
+    const tongTienGoc = roundMoney(
+      items.reduce((sum, i) => sum + (i.khoaHoc?.giaGoc ?? 0), 0),
+    );
+    const tongTienTamTinh = roundMoney(
+      items.reduce((sum, i) => sum + (i.khoaHoc?.giaBanHienTai ?? 0), 0),
+    );
+    const giamGiaKhoaHoc = roundMoney(
+      Math.max(0, tongTienGoc - tongTienTamTinh),
+    );
+
+    let couponResult: ReturnType<CouponsService['evaluateCoupon']> | null =
+      null;
+    let soTienGiamCoupon = 0;
+
+    if (maCode && maCode.trim()) {
+      const coupon = await this.couponsService.findByCode(maCode);
+      if (coupon) {
+        couponResult = this.couponsService.evaluateCoupon(
+          coupon,
+          tongTienTamTinh,
+        );
+        if (couponResult.hopLe) {
+          soTienGiamCoupon = couponResult.soTienGiam;
+        }
+      }
+    }
+
+    const tongThanhToan = roundMoney(
+      Math.max(0, tongTienTamTinh - soTienGiamCoupon),
+    );
+
+    return {
+      items,
+      soLuong: items.length,
+      tongTienGoc,
+      tongTienTamTinh,
+      giamGiaKhoaHoc,
+      soTienGiamCoupon,
+      tongThanhToan,
+      coupon: couponResult,
+    };
+  }
+
+  async addItem(maNguoiDung: number, maKhoaHoc: number) {
+    const course = await this.prisma.db.orm.public.KhoaHoc.first({
+      maKhoaHoc,
+    });
+    if (!course) {
+      throw new NotFoundException('Không tìm thấy khóa học');
+    }
+    if (course.trangThai !== 'DaDuyet') {
+      throw new BadRequestException(
+        'Chỉ có thể thêm khóa học đã xuất bản vào giỏ hàng',
+      );
+    }
+
+    const enrollment = await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+      maNguoiDung,
+      maKhoaHoc,
+    }).first();
+    if (
+      enrollment &&
+      (enrollment.trangThai === 'DangHoc' ||
+        enrollment.trangThai === 'HoanThanh')
+    ) {
+      throw new ConflictException('Bạn đã sở hữu khóa học này');
+    }
+
+    const existingCartItem =
+      await this.prisma.db.orm.public.ChiTietGioHang.where({
+        maNguoiDung,
+        maKhoaHoc,
+      }).first();
+    if (existingCartItem) {
+      throw new ConflictException('Khóa học đã có trong giỏ hàng');
+    }
+
+    const created = await this.prisma.db.orm.public.ChiTietGioHang.create({
+      maNguoiDung,
+      maKhoaHoc,
+    });
+
+    const cart = await this.getCart(maNguoiDung);
+    return {
+      message: 'Đã thêm khóa học vào giỏ hàng',
+      maChiTietGioHang: created.maChiTietGioHang,
+      ...cart,
+    };
+  }
+
+  async removeItem(maNguoiDung: number, id: number) {
+    let target = await this.prisma.db.orm.public.ChiTietGioHang.where({
+      maChiTietGioHang: id,
+      maNguoiDung,
+    }).first();
+
+    if (!target) {
+      target = await this.prisma.db.orm.public.ChiTietGioHang.where({
+        maKhoaHoc: id,
+        maNguoiDung,
+      }).first();
+    }
+
+    if (!target) {
+      throw new NotFoundException('Không tìm thấy khóa học trong giỏ hàng');
+    }
+
+    await this.prisma.db.orm.public.ChiTietGioHang.where({
+      maChiTietGioHang: target.maChiTietGioHang,
+      maNguoiDung,
+    }).delete();
+
+    const cart = await this.getCart(maNguoiDung);
+    return {
+      message: 'Đã xóa khóa học khỏi giỏ hàng',
+      ...cart,
+    };
+  }
+
+  async removeByCourseId(maNguoiDung: number, maKhoaHoc: number) {
+    const deleted = await this.prisma.db.orm.public.ChiTietGioHang.where({
+      maNguoiDung,
+      maKhoaHoc,
+    }).delete();
+
+    if (!deleted) {
+      throw new NotFoundException('Khóa học không có trong giỏ hàng');
+    }
+
+    const cart = await this.getCart(maNguoiDung);
+    return {
+      message: 'Đã xóa khóa học khỏi giỏ hàng',
+      ...cart,
+    };
+  }
+
+  async clearCart(maNguoiDung: number) {
+    const deletedCount = await this.prisma.db.orm.public.ChiTietGioHang.where({
+      maNguoiDung,
+    }).deleteAndCount();
+
+    return {
+      message: 'Đã xóa toàn bộ giỏ hàng',
+      deletedCount,
+      items: [],
+      soLuong: 0,
+      tongTienGoc: 0,
+      tongTienTamTinh: 0,
+      giamGiaKhoaHoc: 0,
+      soTienGiamCoupon: 0,
+      tongThanhToan: 0,
+      coupon: null,
+    };
+  }
+
+  async validateCart(maNguoiDung: number, maCode?: string) {
+    const cart = await this.getCart(maNguoiDung, maCode);
+    const lyDoKhongHopLe: string[] = [];
+
+    if (cart.items.length === 0) {
+      lyDoKhongHopLe.push('Giỏ hàng hiện đang trống');
+    }
+
+    const courseIds = cart.items.map((item) => item.maKhoaHoc);
+
+    for (const item of cart.items) {
+      if (!item.khoaHoc) {
+        lyDoKhongHopLe.push(`Khóa học #${item.maKhoaHoc} không còn tồn tại`);
+      } else if (item.khoaHoc.trangThai !== 'DaDuyet') {
+        lyDoKhongHopLe.push(
+          `Khóa học "${item.khoaHoc.tenKhoaHoc}" hiện không còn được mở bán`,
+        );
+      }
+    }
+
+    if (courseIds.length > 0) {
+      const owned = await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+        maNguoiDung,
+      })
+        .where((d) => d.maKhoaHoc.in(courseIds))
+        .all();
+
+      const ownedSet = new Set(
+        owned
+          .filter(
+            (e) => e.trangThai === 'DangHoc' || e.trangThai === 'HoanThanh',
+          )
+          .map((e) => e.maKhoaHoc),
+      );
+
+      for (const item of cart.items) {
+        if (ownedSet.has(item.maKhoaHoc)) {
+          lyDoKhongHopLe.push(
+            `Bạn đã sở hữu khóa học "${item.khoaHoc?.tenKhoaHoc ?? item.maKhoaHoc}"`,
+          );
+        }
+      }
+    }
+
+    if (maCode && maCode.trim()) {
+      if (!cart.coupon) {
+        lyDoKhongHopLe.push('Mã giảm giá không tồn tại');
+      } else if (!cart.coupon.hopLe) {
+        lyDoKhongHopLe.push(cart.coupon.lyDo ?? 'Mã giảm giá không hợp lệ');
+      }
+    }
+
+    return {
+      hopLe: lyDoKhongHopLe.length === 0,
+      lyDoKhongHopLe,
+      ...cart,
+    };
+  }
+}
