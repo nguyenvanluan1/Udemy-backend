@@ -4,12 +4,16 @@ import {
   IsString,
   MinLength,
   MaxLength,
+  Matches,
 } from 'class-validator';
 
 export class RegisterDto {
   @IsString()
   @IsNotEmpty({ message: 'Họ tên không được để trống' })
-  @MaxLength(100)
+  @MaxLength(100, { message: 'Họ tên tối đa 100 ký tự' })
+  @Matches(/\p{L}/u, {
+    message: 'Họ tên phải chứa ít nhất một chữ cái',
+  })
   hoTen: string;
 
   @IsEmail({}, { message: 'Email không hợp lệ' })
