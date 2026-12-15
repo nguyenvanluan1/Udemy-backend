@@ -11,6 +11,7 @@ import {
   Min,
 } from 'class-validator';
 
+/** Dữ liệu đầu vào khi Admin cập nhật mã giảm giá (PATCH /admin/coupons/:id). */
 export class UpdateCouponDto {
   @IsOptional()
   @IsString()

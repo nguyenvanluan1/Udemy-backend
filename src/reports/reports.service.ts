@@ -17,6 +17,7 @@ function formatPeriodKey(date: Date, groupBy: 'day' | 'month' | 'year'): string 
   return iso.slice(0, 7);
 }
 
+/** Nếu người dùng chỉ truyền ngày dạng YYYY-MM-DD thì mở rộng đến hết 23:59:59.999 UTC của ngày đó. */
 function parseEndDate(raw: string): Date {
   const endDate = new Date(raw);
   if (raw.length <= 10) {
@@ -25,6 +26,9 @@ function parseEndDate(raw: string): Date {
   return endDate;
 }
 
+/**
+ * Service Báo cáo doanh thu & Thống kê giao dịch dành cho Admin (Admin Reports - Thành viên 4, FR-38, FR-39, FR-50).
+ */
 @Injectable()
 export class ReportsService {
   constructor(
@@ -32,6 +36,13 @@ export class ReportsService {
     private readonly commissionService: CommissionService,
   ) {}
 
+  /**
+   * Tổng hợp báo cáo doanh thu hệ thống cho Admin:
+   * - tongQuan: tổng doanh thu gốc, tổng giảm giá, thực thu, tiền hoàn trả, doanh thu ròng, hoa hồng nền tảng và thu nhập giảng viên.
+   * - doanhThuTheoThoiGian: nhóm theo ngày/tháng/năm.
+   * - doanhThuTheoKhoaHoc: xếp hạng khóa học bán chạy theo doanh thu.
+   * - doanhThuTheoGiangVien: thống kê doanh thu & thu nhập theo từng giảng viên.
+   */
   async getRevenueReport(query: QueryRevenueReportDto) {
     const groupBy = query.groupBy ?? 'month';
     const startDate = query.tuNgay ? new Date(query.tuNgay) : undefined;
@@ -252,6 +263,7 @@ export class ReportsService {
     };
   }
 
+  /** Thống kê số lượng và tổng tiền các giao dịch ThanhToan theo trạng thái và cổng thanh toán. */
   async getTransactionReport(query: QueryRevenueReportDto) {
     const startDate = query.tuNgay ? new Date(query.tuNgay) : undefined;
     const endDate = query.denNgay ? parseEndDate(query.denNgay) : undefined;

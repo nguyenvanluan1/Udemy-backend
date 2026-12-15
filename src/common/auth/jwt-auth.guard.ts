@@ -35,6 +35,9 @@ function base64UrlDecode(input: string): Buffer {
   return Buffer.from(normalized + '='.repeat(padLen), 'base64');
 }
 
+/**
+ * Tự xác thực JWT chuẩn HS256 bằng JWT_SECRET (tương thích với token do AuthModule của Thành viên 3 cấp).
+ */
 export function verifyHs256Jwt(token: string, secret: string): JwtPayload {
   const parts = token.split('.');
   if (parts.length !== 3) {
@@ -60,6 +63,7 @@ export function verifyHs256Jwt(token: string, secret: string): JwtPayload {
     .digest();
   const actualSig = base64UrlDecode(encodedSignature);
 
+  // So sánh chữ ký bằng timingSafeEqual để tránh tấn công đo thời gian.
   if (
     actualSig.length !== expectedSig.length ||
     !timingSafeEqual(actualSig, expectedSig)
@@ -86,6 +90,12 @@ export function verifyHs256Jwt(token: string, secret: string): JwtPayload {
   return payload;
 }
 
+/**
+ * Guard xác thực người dùng cho các API của Thành viên 4:
+ * - Bỏ qua nếu endpoint có @Public().
+ * - Hỗ trợ dùng lại req.user nếu guard của Thành viên 3 đã chạy trước.
+ * - Giải mã Bearer JWT, kiểm tra trạng thái tài khoản HoatDong và lấy vai trò từ bảng NguoiDung/VaiTro.
+ */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -104,7 +114,7 @@ export class JwtAuthGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest<RequestWithUser>();
 
-    // If upstream auth middleware/guard already attached req.user, normalize it.
+    // Trường hợp Passport/AuthGuard khác đã xác thực sẵn và gán req.user.
     if (req.user && typeof req.user === 'object') {
       const existing = req.user as AuthUser & Record<string, unknown>;
       const rawId =
@@ -125,6 +135,7 @@ export class JwtAuthGuard implements CanActivate {
       }
     }
 
+    // Xác thực token từ header Authorization: Bearer <token>.
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.slice(7).trim();
@@ -141,6 +152,7 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Token thiếu mã người dùng');
       }
 
+      // Truy vấn DB để đảm bảo tài khoản chưa bị khóa (FR-02) và lấy vai trò chính xác.
       const userRecord = await this.prisma.db.orm.public.NguoiDung.where({
         maNguoiDung,
       })
@@ -151,7 +163,9 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Tài khoản không tồn tại');
       }
       if (userRecord.trangThai !== 'HoatDong') {
-        throw new ForbiddenException('Tài khoản đang bị khóa hoặc ngừng hoạt động');
+        throw new ForbiddenException(
+          'Tài khoản đang bị khóa hoặc ngừng hoạt động',
+        );
       }
 
       req.user = {
@@ -168,7 +182,7 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     }
 
-    // Optional development-only header auth for testing before Member 3's /auth/login is merged.
+    // Chế độ hỗ trợ test nhanh ở local dev bằng header x-user-id (chỉ chạy khi bật ALLOW_DEV_USER_HEADER=true).
     if (
       process.env['NODE_ENV'] !== 'production' &&
       process.env['ALLOW_DEV_USER_HEADER'] === 'true'

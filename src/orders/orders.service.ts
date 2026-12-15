@@ -19,6 +19,13 @@ import {
 import type { CreateOrderDto } from './dto/create-order.dto';
 import type { QueryOrderDto } from './dto/query-order.dto';
 
+/**
+ * Service quản lý Đơn hàng và Chi tiết đơn hàng (Orders & OrderItems - Thành viên 4, FR-25 đến FR-27).
+ * Đảm bảo tính nhất quán dữ liệu bằng Database Transaction (NFR-15):
+ * - Luôn lấy giá gốc/giá khuyến mãi từ DB, không tin giá Frontend gửi lên (NFR-10).
+ * - Khóa dòng MaGiamGia bằng FOR UPDATE để chống vượt giới hạn lượt dùng khi có nhiều request đồng thời (BR-16).
+ * - Lưu cố định tên và giá từng khóa học tại thời điểm mua vào ChiTietDonHang (BR-11).
+ */
 @Injectable()
 export class OrdersService {
   constructor(
@@ -27,6 +34,7 @@ export class OrdersService {
     private readonly commissionService: CommissionService,
   ) {}
 
+  /** Sinh mã đơn hàng duy nhất theo thời gian thực + chuỗi ngẫu nhiên (ví dụ EDU20261211091000A1B2C3). */
   private generateOrderCode(): string {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -35,6 +43,7 @@ export class OrdersService {
     return `EDU${datePart}${randPart}`;
   }
 
+  /** Chuẩn hóa dữ liệu đơn hàng trả về Frontend (ép Decimal sang number và lồng chi tiết/thanh toán/hoàn tiền). */
   private serializeOrder(order: any) {
     return {
       maDonHang: order.maDonHang,
@@ -105,6 +114,15 @@ export class OrdersService {
     };
   }
 
+  /**
+   * Tạo đơn hàng mới trong Transaction (FR-25):
+   * 1. Xác định danh sách khóa học (từ dto.maKhoaHocIds hoặc giỏ hàng hiện tại).
+   * 2. Kiểm tra khóa học tồn tại, đang DaDuyet và học viên chưa sở hữu (BR-08).
+   * 3. Tự tính tổng tiền theo giá DB; nếu có maCode thì lock dòng MaGiamGia để kiểm tra và trừ lượt.
+   * 4. Phân bổ tiền giảm giá về từng ChiTietDonHang để đảm bảo khớp công thức kiểm tra của SQL.
+   * 5. Nếu tổng thanh toán = 0 VNĐ (khóa miễn phí hoặc giảm 100%) -> tự hoàn tất đơn, cấp quyền học & ghi thu nhập 0đ ngay.
+   * 6. Xóa các khóa học đã đặt khỏi giỏ hàng.
+   */
   async createOrder(maNguoiDung: number, dto: CreateOrderDto) {
     return this.prisma.db.transaction(async (tx) => {
       let courseIds: number[];
@@ -139,6 +157,7 @@ export class OrdersService {
       const courseById = new Map(courses.map((c) => [c.maKhoaHoc, c]));
       const orderedCourses = courseIds.map((id) => courseById.get(id)!);
 
+      // Chặn mua khóa học chưa được Admin duyệt hoặc đã ngừng bán (BR-04).
       for (const course of orderedCourses) {
         if (course.trangThai !== 'DaDuyet') {
           throw new BadRequestException(
@@ -147,6 +166,7 @@ export class OrdersService {
         }
       }
 
+      // Chặn mua lại khóa học đang sở hữu (DangHoc hoặc HoanThanh).
       const existingEnrollments = await tx.orm.public.DangKyKhoaHoc.where({
         maNguoiDung,
       })
@@ -165,6 +185,7 @@ export class OrdersService {
         );
       }
 
+      // Giá bán thực tế luôn lấy trực tiếp từ DB (giaKhuyenMai nếu có, ngược lại giaGoc).
       const itemPrices = orderedCourses.map((c) =>
         roundMoney(toNumber(c.giaKhuyenMai ?? c.giaGoc)),
       );
@@ -178,6 +199,7 @@ export class OrdersService {
         | null = null;
       let soTienGiam = 0;
 
+      // Nếu áp dụng coupon thì lock row MaGiamGia bằng FOR UPDATE trong transaction để tránh vượt quá soLuongSuDung.
       if (dto.maCode && dto.maCode.trim()) {
         const codeTrimmed = dto.maCode.trim();
         lockedCoupon = await tx.orm.public.MaGiamGia.where({
@@ -214,6 +236,7 @@ export class OrdersService {
       const itemDiscounts = allocateDiscount(itemPrices, soTienGiam);
       const isFreeOrder = tongThanhToan === 0;
 
+      // Tạo đơn hàng tổng (nếu 0đ thì coi như đã thanh toán ngay, ngược lại ChoThanhToan để chờ VNPay).
       const createdOrder = await tx.orm.public.DonHang.create({
         maNguoiDung,
         maGiamGia: appliedCouponId,
@@ -224,6 +247,7 @@ export class OrdersService {
         trangThai: isFreeOrder ? 'DaThanhToan' : 'ChoThanhToan',
       });
 
+      // Lưu snapshot tên khóa học và giá tại thời điểm đặt hàng vào ChiTietDonHang.
       const detailInputs = orderedCourses.map((course, idx) => {
         const giaGoc = itemPrices[idx];
         const itemDiscount = itemDiscounts[idx];
@@ -242,6 +266,7 @@ export class OrdersService {
       const createdDetails =
         await tx.orm.public.ChiTietDonHang.createAll(detailInputs);
 
+      // Ghi nhận lịch sử dùng coupon và tăng bộ đếm soLanDaSuDung.
       if (lockedCoupon && appliedCouponId !== null) {
         await tx.orm.public.LichSuSuDungMa.create({
           maGiamGia: appliedCouponId,
@@ -257,6 +282,7 @@ export class OrdersService {
         });
       }
 
+      // Đơn hàng 0 VNĐ: kích hoạt DangKyKhoaHoc và ghi ThuNhapGiangVien ngay không cần qua cổng thanh toán.
       if (isFreeOrder) {
         const commissionRate = this.commissionService.getCommissionRate();
         for (const detail of createdDetails) {
@@ -296,7 +322,7 @@ export class OrdersService {
         }
       }
 
-      // Clear purchased courses from user's cart
+      // Xóa các khóa học vừa đặt đơn khỏi giỏ hàng của học viên.
       await tx.orm.public.ChiTietGioHang.where({ maNguoiDung })
         .where((c) => c.maKhoaHoc.in(courseIds))
         .deleteAndCount();
@@ -309,6 +335,7 @@ export class OrdersService {
     });
   }
 
+  /** Học viên xem lịch sử đơn hàng của mình có lọc trạng thái, tìm kiếm mã đơn và phân trang (FR-26). */
   async findMyOrders(maNguoiDung: number, query: QueryOrderDto) {
     const { page, limit, offset } = getPagination(query);
 
@@ -350,6 +377,7 @@ export class OrdersService {
     };
   }
 
+  /** Xem chi tiết đơn hàng theo ID số (chỉ chủ đơn hoặc Admin mới được phép xem). */
   async findOneForUser(maNguoiDung: number, role: string, id: number) {
     const order = await this.prisma.db.orm.public.DonHang.where({
       maDonHang: id,
@@ -375,6 +403,7 @@ export class OrdersService {
     return this.serializeOrder(order);
   }
 
+  /** Xem chi tiết đơn hàng theo maDonHangCode (thuận tiện khi Frontend chuyển từ trang kết quả VNPay). */
   async findByCodeForUser(
     maNguoiDung: number,
     role: string,
@@ -404,6 +433,10 @@ export class OrdersService {
     return this.serializeOrder(order);
   }
 
+  /**
+   * Học viên tự hủy đơn hàng đang ở trạng thái ChoThanhToan:
+   * chuyển DonHang -> DaHuy, các ThanhToan ChoXuLy -> DaHuy, và hoàn lại lượt dùng coupon (nếu có).
+   */
   async cancelOrder(maNguoiDung: number, id: number) {
     return this.prisma.db.transaction(async (tx) => {
       const order = await tx.orm.public.DonHang.where({ maDonHang: id })
@@ -445,6 +478,7 @@ export class OrdersService {
         trangThai: 'DaHuy',
       });
 
+      // Hoàn lại lượt sử dụng coupon khi đơn chưa thanh toán bị hủy.
       if (order.maGiamGia !== null) {
         const coupon = await tx.orm.public.MaGiamGia.where({
           maGiamGia: order.maGiamGia,
@@ -469,6 +503,7 @@ export class OrdersService {
     });
   }
 
+  /** Admin xem toàn bộ đơn hàng trên hệ thống (FR-27). */
   async findAllAdmin(query: QueryOrderDto) {
     const { page, limit, offset } = getPagination(query);
 
@@ -507,6 +542,7 @@ export class OrdersService {
     };
   }
 
+  /** Admin xem chi tiết đầy đủ một đơn hàng cùng người mua, khóa học, giao dịch và hoàn tiền. */
   async findOneAdmin(id: number) {
     const order = await this.prisma.db.orm.public.DonHang.where({
       maDonHang: id,

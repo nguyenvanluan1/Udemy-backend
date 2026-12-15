@@ -5,6 +5,7 @@ import { getPagination } from '../common/dto/pagination-query.dto';
 import { roundMoney, toNumber } from '../common/utils/money.util';
 import type { QueryEarningsDto } from './dto/query-earnings.dto';
 
+/** Tạo khóa thời gian YYYY-MM-DD / YYYY-MM / YYYY để gom nhóm biểu đồ doanh thu. */
 function formatPeriodKey(date: Date, groupBy: 'day' | 'month' | 'year'): string {
   const iso = date.toISOString();
   if (groupBy === 'day') return iso.slice(0, 10);
@@ -12,6 +13,10 @@ function formatPeriodKey(date: Date, groupBy: 'day' | 'month' | 'year'): string 
   return iso.slice(0, 7);
 }
 
+/**
+ * Service thống kê Doanh thu & Hoa hồng cho Giảng viên (Instructor Earnings - Thành viên 4, FR-40, FR-49).
+ * Tổng hợp từ bảng ThuNhapGiangVien kết hợp ChiTietDonHang, DonHang và KhoaHoc.
+ */
 @Injectable()
 export class EarningsService {
   constructor(
@@ -19,6 +24,13 @@ export class EarningsService {
     private readonly commissionService: CommissionService,
   ) {}
 
+  /**
+   * Trả về dashboard thu nhập của giảng viên:
+   * - tongQuan: tổng doanh thu gốc, hoa hồng nền tảng, thu nhập thực nhận, số lượt bán, số lượt điều chỉnh hoàn tiền.
+   * - theoThoiGian: chuỗi thời gian để Frontend vẽ biểu đồ cột/đường.
+   * - theoKhoaHoc: bảng xếp hạng doanh thu từng khóa học.
+   * - giaoDich: danh sách chi tiết từng giao dịch phân trang.
+   */
   async getInstructorEarnings(maGiangVien: number, query: QueryEarningsDto) {
     const { page, limit, offset } = getPagination(query);
     const groupBy = query.groupBy ?? 'month';
@@ -86,6 +98,7 @@ export class EarningsService {
       }
     >();
 
+    // Chỉ cộng các khoản ở trạng thái DaGhiNhan vào tổng thu nhập thực tế; các khoản DaDieuChinh đếm riêng.
     for (const row of filteredRows) {
       const doanhThuGoc = toNumber(row.doanhThuGoc);
       const tienHoaHong = toNumber(row.tienHoaHong);
