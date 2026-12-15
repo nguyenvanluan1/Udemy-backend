@@ -295,6 +295,27 @@
                 "value": "DaDieuChinh"
               }
             ]
+          },
+          "TrangThaiVideo": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "UPLOADING",
+                "value": "UPLOADING"
+              },
+              {
+                "name": "PROCESSING",
+                "value": "PROCESSING"
+              },
+              {
+                "name": "READY",
+                "value": "READY"
+              },
+              {
+                "name": "FAILED",
+                "value": "FAILED"
+              }
+            ]
           }
         },
         "models": {
@@ -317,7 +338,21 @@
                   }
                 }
               },
+              "duongDanHLS": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "duongDanNoiDung": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "khoaVideoGoc": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
@@ -396,6 +431,19 @@
                   "kind": "scalar"
                 }
               },
+              "trangThaiVideo": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "TrangThaiVideo",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -448,8 +496,14 @@
                 "createdAt": {
                   "column": "createdAt"
                 },
+                "duongDanHLS": {
+                  "column": "duongDanHLS"
+                },
                 "duongDanNoiDung": {
                   "column": "duongDanNoiDung"
+                },
+                "khoaVideoGoc": {
+                  "column": "khoaVideoGoc"
                 },
                 "laBaiHocXemThu": {
                   "column": "laBaiHocXemThu"
@@ -477,6 +531,9 @@
                 },
                 "thuTu": {
                   "column": "thuTu"
+                },
+                "trangThaiVideo": {
+                  "column": "trangThaiVideo"
                 },
                 "updatedAt": {
                   "column": "updatedAt"
@@ -3033,6 +3090,13 @@
                   }
                 }
               },
+              "phanTramDaXem": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -3041,6 +3105,13 @@
                   "typeParams": {
                     "precision": 3
                   }
+                }
+              },
+              "viTriXemCuoi": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
                 }
               }
             },
@@ -3101,8 +3172,14 @@
                 "ngayHoanThanh": {
                   "column": "ngayHoanThanh"
                 },
+                "phanTramDaXem": {
+                  "column": "phanTramDaXem"
+                },
                 "updatedAt": {
                   "column": "updatedAt"
+                },
+                "viTriXemCuoi": {
+                  "column": "viTriXemCuoi"
                 }
               },
               "namespaceId": "public",
@@ -3379,6 +3456,11 @@
                   "expression": "\"loaiBaiHoc\" IN ('Video', 'TaiLieu', 'VanBan')",
                   "name": "BaiHoc_loaiBaiHoc_check_d1c10cd1",
                   "prefix": "BaiHoc_loaiBaiHoc_check"
+                },
+                {
+                  "expression": "\"trangThaiVideo\" IN ('UPLOADING', 'PROCESSING', 'READY', 'FAILED')",
+                  "name": "BaiHoc_trangThaiVideo_check_3045fc98",
+                  "prefix": "BaiHoc_trangThaiVideo_check"
                 }
               ],
               "columns": {
@@ -3403,7 +3485,17 @@
                     "precision": 3
                   }
                 },
+                "duongDanHLS": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "duongDanNoiDung": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "khoaVideoGoc": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
@@ -3477,6 +3569,17 @@
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": false
+                },
+                "trangThaiVideo": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "TrangThaiVideo",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "updatedAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -5634,6 +5737,15 @@
                     "precision": 3
                   }
                 },
+                "phanTramDaXem": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
                 "updatedAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -5641,6 +5753,15 @@
                   "typeParams": {
                     "precision": 3
                   }
+                },
+                "viTriXemCuoi": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
                 }
               },
               "foreignKeys": [
@@ -6032,6 +6153,15 @@
                 "DaGhiNhan",
                 "DaDieuChinh"
               ]
+            },
+            "TrangThaiVideo": {
+              "kind": "valueSet",
+              "values": [
+                "UPLOADING",
+                "PROCESSING",
+                "READY",
+                "FAILED"
+              ]
             }
           }
         },
@@ -6039,7 +6169,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "c3afd0a77739be7bee2fcf642dc47177580e70ac85dd8f7fbae08a22274bacfa"
+    "storageHash": "1c3d076dc9d1a168274fd12e61010c51f1596bea20c34734c7c8eb43fb51b137"
   },
   "execution": {
     "executionHash": "a7d5d916c2bed197cc4a4471386023141d63e3e8101ba0e6ac5ddab669bda1ed",

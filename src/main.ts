@@ -30,7 +30,4 @@ async function bootstrap() {
     `Backend running on http://localhost:${port} and http://192.168.2.85:${port}`,
   );
 }
-void bootstrap(
-
-  
-);
+void bootstrap();

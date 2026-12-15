@@ -79,6 +79,58 @@ export class UsersService {
       },
     };
   }
+  // Nâng cấp tài khoản học viên thành giảng viên
+  async becomeInstructor(userId: number) {
+    const user = await this.prisma.db.orm.public.NguoiDung.where({
+      maNguoiDung: userId,
+    })
+      .include('vaiTro')
+      .first();
+
+    if (!user) {
+      throw new NotFoundException('Không tìm thấy người dùng');
+    }
+
+    if (user.vaiTro.tenVaiTro === 'GiangVien') {
+      throw new BadRequestException('Bạn đã là giảng viên');
+    }
+
+    if (user.vaiTro.tenVaiTro !== 'HocVien') {
+      throw new BadRequestException(
+        'Chỉ học viên mới có thể đăng ký trở thành giảng viên',
+      );
+    }
+
+    const instructorRole = await this.prisma.db.orm.public.VaiTro.where({
+      tenVaiTro: 'GiangVien',
+    }).first();
+
+    if (!instructorRole) {
+      throw new NotFoundException(
+        'Vai trò GiangVien chưa tồn tại trong hệ thống',
+      );
+    }
+
+    const updatedUser = await this.prisma.db.orm.public.NguoiDung.where({
+      maNguoiDung: userId,
+    }).update({
+      maVaiTro: instructorRole.maVaiTro,
+    });
+
+    if (!updatedUser) {
+      throw new NotFoundException('Không thể cập nhật vai trò người dùng');
+    }
+
+    return {
+      message: 'Đăng ký trở thành giảng viên thành công',
+      user: {
+        maNguoiDung: updatedUser.maNguoiDung,
+        hoTen: updatedUser.hoTen,
+        email: updatedUser.email,
+        vaiTro: 'GiangVien',
+      },
+    };
+  }
   async getAllUsers(query: PaginationDto) {
     const page = query.page || 1;
     const limit = query.limit || 10;

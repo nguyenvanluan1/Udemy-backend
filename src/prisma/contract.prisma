@@ -73,6 +73,13 @@ enum TrangThaiDanhGia {
   An
 }
 
+enum TrangThaiVideo {
+  UPLOADING
+  PROCESSING
+  READY
+  FAILED
+}
+
 model VaiTro {
   maVaiTro  Int        @id @default(autoincrement())
   tenVaiTro String     @unique
@@ -173,6 +180,11 @@ model BaiHoc {
   laBaiHocXemThu   Boolean        @default(false)
   batBuocHoanThanh Boolean        @default(true)
   thuTu            Int
+
+  khoaVideoGoc  String?
+  duongDanHLS   String?
+  trangThaiVideo TrangThaiVideo?
+
   ngayTao          DateTime       @default(now())
   tienDoBaiHoc     TienDoBaiHoc[]
   createdAt        DateTime       @default(now()) @onCreate(now())
@@ -295,16 +307,20 @@ model DangKyKhoaHoc {
 }
 
 model TienDoBaiHoc {
-  maTienDo      Int       @id @default(autoincrement())
-  maNguoiDung   Int
-  nguoiDung     NguoiDung @relation(fields: [maNguoiDung], references: [maNguoiDung])
-  maBaiHoc      Int
-  baiHoc        BaiHoc    @relation(fields: [maBaiHoc], references: [maBaiHoc])
-  daHoanThanh   Boolean   @default(false)
-  ngayHoanThanh DateTime?
-  lanTruyCapCuoi DateTime @default(now())
-  createdAt     DateTime  @default(now()) @onCreate(now())
-  updatedAt     temporal.UpdatedAt
+  maTienDo       Int       @id @default(autoincrement())
+  maNguoiDung    Int
+  nguoiDung      NguoiDung @relation(fields: [maNguoiDung], references: [maNguoiDung])
+  maBaiHoc       Int
+  baiHoc         BaiHoc    @relation(fields: [maBaiHoc], references: [maBaiHoc])
+
+  daHoanThanh    Boolean   @default(false)
+  viTriXemCuoi   Int       @default(0)
+  phanTramDaXem  Float     @default(0)
+
+  ngayHoanThanh  DateTime?
+  lanTruyCapCuoi DateTime  @default(now())
+  createdAt      DateTime  @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
 
   @@unique([maNguoiDung, maBaiHoc])
 }
