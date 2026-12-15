@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Put,
+  Post,
   UseGuards,
   Request,
   Body,
@@ -38,5 +39,9 @@ export class UsersController {
   @Roles('Admin')
   getAllUsers(@Query() query: PaginationDto) {
     return this.usersService.getAllUsers(query);
+  }
+  @Post('become-instructor')
+  becomeInstructor(@Request() req: any) {
+    return this.usersService.becomeInstructor(req.user.maNguoiDung);
   }
 }
