@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'c3afd0a77739be7bee2fcf642dc47177580e70ac85dd8f7fbae08a22274bacfa'>;
+  StorageHashBase<'1c3d076dc9d1a168274fd12e61010c51f1596bea20c34734c7c8eb43fb51b137'>;
 export type ExecutionHash =
   ExecutionHashBase<'a7d5d916c2bed197cc4a4471386023141d63e3e8101ba0e6ac5ddab669bda1ed'>;
 export type ProfileHash =
@@ -278,6 +278,10 @@ type FieldTypeOverrides = {
           readonly output: 'Video' | 'TaiLieu' | 'VanBan';
           readonly input: 'Video' | 'TaiLieu' | 'VanBan';
         };
+        readonly trangThaiVideo: {
+          readonly output: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED';
+          readonly input: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED';
+        };
       };
       readonly DangKyKhoaHoc: {
         readonly trangThai: {
@@ -366,6 +370,10 @@ type ColumnTypeOverrides = {
         readonly output: 'Video' | 'TaiLieu' | 'VanBan';
         readonly input: 'Video' | 'TaiLieu' | 'VanBan';
       };
+      readonly trangThaiVideo: {
+        readonly output: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED';
+        readonly input: 'UPLOADING' | 'PROCESSING' | 'READY' | 'FAILED';
+      };
     };
     readonly DangKyKhoaHoc: {
       readonly trangThai: {
@@ -448,7 +456,9 @@ export namespace Models {
   export type public_BaiHoc = {
     batBuocHoanThanh: FieldOutputTypes['public']['BaiHoc']['batBuocHoanThanh'];
     createdAt: FieldOutputTypes['public']['BaiHoc']['createdAt'];
+    duongDanHLS: FieldOutputTypes['public']['BaiHoc']['duongDanHLS'];
     duongDanNoiDung: FieldOutputTypes['public']['BaiHoc']['duongDanNoiDung'];
+    khoaVideoGoc: FieldOutputTypes['public']['BaiHoc']['khoaVideoGoc'];
     laBaiHocXemThu: FieldOutputTypes['public']['BaiHoc']['laBaiHocXemThu'];
     loaiBaiHoc: FieldOutputTypes['public']['BaiHoc']['loaiBaiHoc'];
     maBaiHoc: FieldOutputTypes['public']['BaiHoc']['maBaiHoc'];
@@ -458,6 +468,7 @@ export namespace Models {
     tenBaiHoc: FieldOutputTypes['public']['BaiHoc']['tenBaiHoc'];
     thoiLuongGiay: FieldOutputTypes['public']['BaiHoc']['thoiLuongGiay'];
     thuTu: FieldOutputTypes['public']['BaiHoc']['thuTu'];
+    trangThaiVideo: FieldOutputTypes['public']['BaiHoc']['trangThaiVideo'];
     updatedAt: FieldOutputTypes['public']['BaiHoc']['updatedAt'];
     chuongHoc: public_ChuongHoc;
     tienDoBaiHoc: public_TienDoBaiHoc[];
@@ -720,7 +731,9 @@ export namespace Models {
     maNguoiDung: FieldOutputTypes['public']['TienDoBaiHoc']['maNguoiDung'];
     maTienDo: FieldOutputTypes['public']['TienDoBaiHoc']['maTienDo'];
     ngayHoanThanh: FieldOutputTypes['public']['TienDoBaiHoc']['ngayHoanThanh'];
+    phanTramDaXem: FieldOutputTypes['public']['TienDoBaiHoc']['phanTramDaXem'];
     updatedAt: FieldOutputTypes['public']['TienDoBaiHoc']['updatedAt'];
+    viTriXemCuoi: FieldOutputTypes['public']['TienDoBaiHoc']['viTriXemCuoi'];
     baiHoc: public_BaiHoc;
     nguoiDung: public_NguoiDung;
     readonly [RelationKeys]?: 'baiHoc' | 'nguoiDung';
@@ -813,7 +826,19 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly duongDanHLS: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly duongDanNoiDung: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly khoaVideoGoc: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -885,6 +910,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly trangThaiVideo: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly updatedAt: {
@@ -2523,11 +2554,31 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly phanTramDaXem: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/float8@1', 0>;
+                  };
+                  readonly many: false;
+                };
                 readonly updatedAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly viTriXemCuoi: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
                   readonly many: false;
                 };
               };
@@ -2812,6 +2863,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['DaGhiNhan', 'DaDieuChinh'];
             };
+            readonly TrangThaiVideo: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['UPLOADING', 'PROCESSING', 'READY', 'FAILED'];
+            };
           };
         };
       };
@@ -2881,7 +2936,15 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly duongDanHLS: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly duongDanNoiDung: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly khoaVideoGoc: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -2925,6 +2988,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly trangThaiVideo: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -2965,7 +3032,9 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly batBuocHoanThanh: { readonly column: 'batBuocHoanThanh' };
                 readonly createdAt: { readonly column: 'createdAt' };
+                readonly duongDanHLS: { readonly column: 'duongDanHLS' };
                 readonly duongDanNoiDung: { readonly column: 'duongDanNoiDung' };
+                readonly khoaVideoGoc: { readonly column: 'khoaVideoGoc' };
                 readonly laBaiHocXemThu: { readonly column: 'laBaiHocXemThu' };
                 readonly loaiBaiHoc: { readonly column: 'loaiBaiHoc' };
                 readonly maBaiHoc: { readonly column: 'maBaiHoc' };
@@ -2975,6 +3044,7 @@ type ContractBase = Omit<
                 readonly tenBaiHoc: { readonly column: 'tenBaiHoc' };
                 readonly thoiLuongGiay: { readonly column: 'thoiLuongGiay' };
                 readonly thuTu: { readonly column: 'thuTu' };
+                readonly trangThaiVideo: { readonly column: 'trangThaiVideo' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
@@ -4618,6 +4688,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly phanTramDaXem: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -4625,6 +4699,10 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly typeParams: { readonly precision: 3 };
                 };
+              };
+              readonly viTriXemCuoi: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
             };
             readonly relations: {
@@ -4664,7 +4742,9 @@ type ContractBase = Omit<
                 readonly maNguoiDung: { readonly column: 'maNguoiDung' };
                 readonly maTienDo: { readonly column: 'maTienDo' };
                 readonly ngayHoanThanh: { readonly column: 'ngayHoanThanh' };
+                readonly phanTramDaXem: { readonly column: 'phanTramDaXem' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+                readonly viTriXemCuoi: { readonly column: 'viTriXemCuoi' };
               };
             };
           };
@@ -4928,6 +5008,15 @@ type ContractBase = Omit<
               { readonly name: 'DaDieuChinh'; readonly value: 'DaDieuChinh' },
             ];
           };
+          readonly TrangThaiVideo: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'UPLOADING'; readonly value: 'UPLOADING' },
+              { readonly name: 'PROCESSING'; readonly value: 'PROCESSING' },
+              { readonly name: 'READY'; readonly value: 'READY' },
+              { readonly name: 'FAILED'; readonly value: 'FAILED' },
+            ];
+          };
         };
         readonly enumMemberTypes?: {
           readonly CongThanhToan: readonly [
@@ -4991,6 +5080,12 @@ type ContractBase = Omit<
           readonly TrangThaiThuNhap: readonly [
             { readonly name: 'DaGhiNhan'; readonly value: 'DaGhiNhan' },
             { readonly name: 'DaDieuChinh'; readonly value: 'DaDieuChinh' },
+          ];
+          readonly TrangThaiVideo: readonly [
+            { readonly name: 'UPLOADING'; readonly value: 'UPLOADING' },
+            { readonly name: 'PROCESSING'; readonly value: 'PROCESSING' },
+            { readonly name: 'READY'; readonly value: 'READY' },
+            { readonly name: 'FAILED'; readonly value: 'FAILED' },
           ];
         };
       };

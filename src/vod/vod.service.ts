@@ -1,0 +1,233 @@
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
+import { R2Service } from './r2.service';
+
+@Injectable()
+export class VodService {
+  constructor(
+    @InjectQueue('video-processing')
+    private readonly videoQueue: Queue,
+    private readonly prisma: PrismaService,
+    private readonly r2Service: R2Service,
+  ) {}
+
+  // Đưa video vào hàng đợi xử lý
+  async processVideo(lessonId: number) {
+    const job = await this.videoQueue.add('process-video', {
+      lessonId,
+    });
+
+    return {
+      message: 'Video đã được đưa vào hàng đợi xử lý',
+      jobId: job.id,
+      lessonId,
+    };
+  }
+
+  // Kiểm tra quyền và lấy thông tin phát video
+  async getPlaybackInfo(lessonId: number, userId: number) {
+    const lesson = await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: lessonId,
+    }).first();
+
+    if (!lesson) {
+      throw new NotFoundException('Không tìm thấy bài học');
+    }
+
+    if (lesson.loaiBaiHoc !== 'Video') {
+      throw new BadRequestException('Bài học này không phải video');
+    }
+
+    if (lesson.trangThaiVideo !== 'READY' || !lesson.duongDanHLS) {
+      throw new BadRequestException('Video chưa sẵn sàng');
+    }
+
+    const chapter = await this.prisma.db.orm.public.ChuongHoc.where({
+      maChuongHoc: lesson.maChuongHoc,
+    }).first();
+
+    if (!chapter) {
+      throw new NotFoundException('Không tìm thấy chương học');
+    }
+
+    // Bài học xem thử không cần đăng ký khóa học
+    if (!lesson.laBaiHocXemThu) {
+      const activeRegistration =
+        await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+          maNguoiDung: userId,
+          maKhoaHoc: chapter.maKhoaHoc,
+          trangThai: 'DangHoc',
+        }).first();
+
+      const completedRegistration = activeRegistration
+        ? null
+        : await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+            maNguoiDung: userId,
+            maKhoaHoc: chapter.maKhoaHoc,
+            trangThai: 'HoanThanh',
+          }).first();
+
+      if (!activeRegistration && !completedRegistration) {
+        throw new ForbiddenException('Bạn chưa đăng ký khóa học này');
+      }
+    }
+
+    const progress = await this.prisma.db.orm.public.TienDoBaiHoc.where({
+      maNguoiDung: userId,
+      maBaiHoc: lessonId,
+    }).first();
+
+    return {
+      success: true,
+      lessonId: lesson.maBaiHoc,
+      lessonName: lesson.tenBaiHoc,
+      duration: lesson.thoiLuongGiay,
+      videoStatus: lesson.trangThaiVideo,
+      playbackUrl: `/vod/lessons/${lessonId}/hls/master.m3u8`,
+      progress: {
+        lastPositionSec: progress?.viTriXemCuoi ?? 0,
+        percentWatched: progress?.phanTramDaXem ?? 0,
+        completed: progress?.daHoanThanh ?? false,
+      },
+    };
+  }
+
+  // Đọc playlist hoặc cấp URL segment HLS
+  async getHlsFile(lessonId: number, userId: number, fileName: string) {
+    // Kiểm tra JWT, quyền đăng ký và trạng thái video
+    await this.getPlaybackInfo(lessonId, userId);
+
+    // Chỉ cho phép các file HLS hợp lệ
+    const isPlaylist = /^(master|variant_[0-2])\.m3u8$/.test(fileName);
+
+    const isSegment = /^segment_[0-2]_\d+\.ts$/.test(fileName);
+
+    if (!isPlaylist && !isSegment) {
+      throw new BadRequestException('Tên file HLS không hợp lệ');
+    }
+
+    const lesson = await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: lessonId,
+    }).first();
+
+    if (!lesson || !lesson.duongDanHLS) {
+      throw new NotFoundException('Không tìm thấy đường dẫn HLS');
+    }
+
+    const hlsPrefix = lesson.duongDanHLS.substring(
+      0,
+      lesson.duongDanHLS.lastIndexOf('/'),
+    );
+
+    const fileKey = `${hlsPrefix}/${fileName}`;
+
+    // Nếu là segment thì trả URL có chữ ký của R2
+    if (isSegment) {
+      const url = await this.r2Service.createDownloadUrl(fileKey, 3600);
+
+      return {
+        type: 'segment' as const,
+        url,
+      };
+    }
+
+    // Nếu là playlist thì đọc nội dung từ R2
+    const originalContent = await this.r2Service.getFileText(fileKey);
+
+    // Thay đường dẫn playlist/segment thành API backend
+    const rewrittenContent = originalContent
+      .split(/\r?\n/)
+      .map((line) => {
+        const trimmedLine = line.trim();
+
+        if (!trimmedLine || trimmedLine.startsWith('#')) {
+          return line;
+        }
+
+        const reference = trimmedLine.split('?')[0];
+
+        if (!/^(variant_[0-2]\.m3u8|segment_[0-2]_\d+\.ts)$/.test(reference)) {
+          throw new BadRequestException(
+            'Playlist chứa đường dẫn file không hợp lệ',
+          );
+        }
+
+        return `/vod/lessons/${lessonId}/hls/${reference}`;
+      })
+      .join('\n');
+
+    return {
+      type: 'playlist' as const,
+      content: rewrittenContent,
+    };
+  }
+  // Lưu tiến độ xem video
+  async updateProgress(
+    lessonId: number,
+    userId: number,
+    currentTime: number,
+    clientDuration: number,
+  ) {
+    // Kiểm tra quyền xem bài học
+    const playback = await this.getPlaybackInfo(lessonId, userId);
+
+    // Ưu tiên thời lượng thực tế trong database
+    const duration = Number(playback.duration || clientDuration);
+
+    if (duration <= 0) {
+      throw new BadRequestException('Thời lượng video không hợp lệ');
+    }
+
+    // Không cho thời gian xem vượt quá thời lượng video
+    const safeCurrentTime = Math.min(currentTime, duration);
+
+    const percentWatched = Math.min(
+      100,
+      Math.round((safeCurrentTime / duration) * 100),
+    );
+
+    // Đánh dấu hoàn thành khi đã xem đến ít nhất 90%
+    const completed = percentWatched >= 90;
+
+    const existingProgress = await this.prisma.db.orm.public.TienDoBaiHoc.where(
+      {
+        maNguoiDung: userId,
+        maBaiHoc: lessonId,
+      },
+    ).first();
+
+    const progressData = {
+      viTriXemCuoi: Math.floor(safeCurrentTime),
+      phanTramDaXem: percentWatched,
+      daHoanThanh: completed,
+    };
+
+    if (existingProgress) {
+      await this.prisma.db.orm.public.TienDoBaiHoc.where({
+        maNguoiDung: userId,
+        maBaiHoc: lessonId,
+      }).update(progressData);
+    } else {
+      await this.prisma.db.orm.public.TienDoBaiHoc.create({
+        maNguoiDung: userId,
+        maBaiHoc: lessonId,
+        ...progressData,
+      });
+    }
+
+    return {
+      success: true,
+      lessonId,
+      lastPositionSec: progressData.viTriXemCuoi,
+      watchedPercent: progressData.phanTramDaXem,
+      isCompleted: progressData.daHoanThanh,
+    };
+  }
+}
