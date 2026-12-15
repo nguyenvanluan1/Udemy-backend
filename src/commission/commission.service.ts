@@ -9,6 +9,13 @@ export interface CommissionConfig {
   updatedAt: string;
 }
 
+/**
+ * Service quản lý Cấu hình tỷ lệ hoa hồng nền tảng (Commission - Thành viên 4, FR-37, FR-38):
+ * - Đọc tỷ lệ mặc định từ COMMISSION_RATE (mặc định 30% nền tảng / 70% giảng viên).
+ * - Lưu cấu hình thay đổi xuống file data/commission-config.json để giữ nguyên sau khi restart server
+ *   mà không cần thêm bảng ngoài 18 bảng của database.
+ * - Cung cấp hàm calculateSplit() tính hoa hồng & thu nhập giảng viên đảm bảo tienHoaHong + thuNhapThucNhan === doanhThuGoc.
+ */
 @Injectable()
 export class CommissionService {
   private readonly configPath = path.join(
@@ -30,6 +37,7 @@ export class CommissionService {
     this.loadFromDisk();
   }
 
+  /** Tải cấu hình hoa hồng đã lưu trước đó từ ổ đĩa (nếu có). */
   private loadFromDisk() {
     try {
       if (fs.existsSync(this.configPath)) {
@@ -47,14 +55,16 @@ export class CommissionService {
         }
       }
     } catch {
-      // Fall back to default rate if file is unreadable or corrupt.
+      // Nếu file cấu hình hỏng hoặc chưa đọc được thì giữ nguyên tỷ lệ mặc định.
     }
   }
 
+  /** Lấy tỷ lệ hoa hồng hiện tại của nền tảng (%). */
   getCommissionRate(): number {
     return this.currentRate;
   }
 
+  /** Trả về cấu hình đầy đủ gồm % nền tảng, % giảng viên thực nhận và thời điểm cập nhật. */
   getCommissionConfig(): CommissionConfig {
     return {
       tyLeHoaHong: this.currentRate,
@@ -63,6 +73,7 @@ export class CommissionService {
     };
   }
 
+  /** Admin cập nhật tỷ lệ hoa hồng nền tảng (0 - 100%) và lưu ra file cấu hình. */
   updateCommissionRate(tyLeHoaHong: number): CommissionConfig {
     if (!Number.isFinite(tyLeHoaHong) || tyLeHoaHong < 0 || tyLeHoaHong > 100) {
       throw new BadRequestException(
@@ -83,6 +94,11 @@ export class CommissionService {
     return payload;
   }
 
+  /**
+   * Tính phân chia doanh thu cho một mục đơn hàng:
+   * - tienHoaHong = doanhThuGoc * tyLeHoaHong / 100
+   * - thuNhapThucNhan = doanhThuGoc - tienHoaHong (đảm bảo tổng 2 khoản khớp tuyệt đối với doanhThuGoc).
+   */
   calculateSplit(doanhThuGocInput: number, tyLeHoaHongInput?: number) {
     const doanhThuGoc = Math.max(0, roundMoney(doanhThuGocInput));
     const tyLeHoaHong =

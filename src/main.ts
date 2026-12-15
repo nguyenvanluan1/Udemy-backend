@@ -1,19 +1,19 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  const corsOrigin = process.env['FRONTEND_URL']
+    ? process.env['FRONTEND_URL'].split(',').map((s) => s.trim())
+    : ['http://localhost:3000'];
+
   app.enableCors({
-    origin: [
-      'http://localhost:3000',
-      // 'http://192.168.2.XX:3000',
-    ],
+    origin: corsOrigin,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-user-id'],
   });
 
   app.useGlobalPipes(

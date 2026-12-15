@@ -4,6 +4,7 @@ import { AdminOrdersController } from './admin-orders.controller';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 
+/** Module Đơn hàng (Thành viên 4). */
 @Module({
   imports: [CouponsModule],
   controllers: [OrdersController, AdminOrdersController],

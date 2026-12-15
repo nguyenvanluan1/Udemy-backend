@@ -20,6 +20,7 @@ import type { ValidateCouponDto } from './dto/validate-coupon.dto';
 
 export type CouponRow = Scalars<Models.public_MaGiamGia>;
 
+/** Kết quả đánh giá mã giảm giá dùng chung cho Cart, Coupon Validate và Order Checkout. */
 export interface CouponEvaluationResult {
   hopLe: boolean;
   lyDo?: string;
@@ -29,10 +30,15 @@ export interface CouponEvaluationResult {
   coupon: ReturnType<CouponsService['serializeCoupon']>;
 }
 
+/**
+ * Service quản lý Mã giảm giá (Coupons - Thành viên 4, FR-22 đến FR-24).
+ * Bao gồm logic kiểm tra điều kiện, tính số tiền được giảm và CRUD dành cho Admin.
+ */
 @Injectable()
 export class CouponsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Chuyển bản ghi MaGiamGia từ Prisma sang object JSON với các trường tiền tệ dạng number. */
   serializeCoupon(coupon: CouponRow) {
     return {
       maGiamGia: coupon.maGiamGia,
@@ -51,6 +57,13 @@ export class CouponsService {
     };
   }
 
+  /**
+   * Đánh giá toàn bộ quy tắc nghiệp vụ của mã giảm giá (BR-15, BR-16):
+   * - Đang hoạt động, nằm trong khoảng ngayBatDau..ngayKetThuc.
+   * - Chưa vượt quá soLuongSuDung.
+   * - Đạt giá trị đơn tối thiểu (donHangToiThieu).
+   * - Tính soTienGiam theo PhanTram (có trần giamToiDa) hoặc TienMat, không âm và không vượt tongTienGoc.
+   */
   evaluateCoupon(
     coupon: CouponRow,
     tongTienGocInput: number,
@@ -106,6 +119,7 @@ export class CouponsService {
       soTienGiam = roundMoney(giaTriGiam);
     }
 
+    // Chặn tiền giảm không vượt quá tổng tiền gốc của đơn hàng.
     soTienGiam = Math.max(0, Math.min(soTienGiam, tongTienGoc));
     const tongThanhToan = roundMoney(tongTienGoc - soTienGiam);
 
@@ -118,6 +132,7 @@ export class CouponsService {
     };
   }
 
+  /** Tìm mã giảm giá theo maCode (thử khớp chính xác trước, sau đó thử dạng IN HOA). */
   async findByCode(maCode: string): Promise<CouponRow | null> {
     const trimmed = maCode.trim();
     if (!trimmed) {
@@ -141,6 +156,10 @@ export class CouponsService {
     return null;
   }
 
+  /**
+   * Kiểm tra mã giảm giá cho học viên đang checkout (FR-23):
+   * Tự lấy giá khóa học từ DB (theo maKhoaHocIds hoặc từ giỏ hàng) để tránh tin tưởng số tiền giả mạo từ Frontend.
+   */
   async validateForUser(maNguoiDung: number, dto: ValidateCouponDto) {
     const coupon = await this.findByCode(dto.maCode);
     if (!coupon) {
@@ -195,6 +214,7 @@ export class CouponsService {
     return evaluation;
   }
 
+  /** Lấy danh sách mã giảm giá đang hoạt động, trong thời hạn và còn lượt sử dụng cho Frontend gợi ý. */
   async listAvailable() {
     const now = new Date();
     const coupons = await this.prisma.db.orm.public.MaGiamGia.where((m) =>
@@ -212,6 +232,7 @@ export class CouponsService {
       .map((c) => this.serializeCoupon(c));
   }
 
+  /** Admin xem danh sách tất cả mã giảm giá có tìm kiếm, lọc trạng thái và phân trang. */
   async findAllAdmin(query: QueryCouponDto) {
     const { page, limit, offset } = getPagination(query);
 
@@ -244,6 +265,7 @@ export class CouponsService {
     };
   }
 
+  /** Admin xem chi tiết một mã giảm giá theo ID. */
   async findOneAdmin(id: number) {
     const coupon = await this.prisma.db.orm.public.MaGiamGia.first({
       maGiamGia: id,
@@ -254,6 +276,7 @@ export class CouponsService {
     return this.serializeCoupon(coupon);
   }
 
+  /** Kiểm tra ràng buộc dữ liệu của coupon (giá trị giảm, phần trăm <= 100%, ngày kết thúc > ngày bắt đầu). */
   private validateCouponPayload(payload: {
     loaiGiamGia: 'PhanTram' | 'TienMat';
     giaTriGiam: number;
@@ -281,6 +304,7 @@ export class CouponsService {
     }
   }
 
+  /** Admin tạo mã giảm giá mới (FR-22). */
   async create(dto: CreateCouponDto) {
     const ngayBatDau = new Date(dto.ngayBatDau);
     const ngayKetThuc = new Date(dto.ngayKetThuc);
@@ -318,6 +342,7 @@ export class CouponsService {
     return this.serializeCoupon(created);
   }
 
+  /** Admin cập nhật thông tin hoặc bật/tắt mã giảm giá. */
   async update(id: number, dto: UpdateCouponDto) {
     const existing = await this.prisma.db.orm.public.MaGiamGia.first({
       maGiamGia: id,
@@ -349,6 +374,7 @@ export class CouponsService {
       ngayKetThuc,
     });
 
+    // Không cho hạ giới hạn sử dụng xuống thấp hơn số lượt đã dùng thực tế.
     if (
       dto.soLuongSuDung !== undefined &&
       dto.soLuongSuDung !== null &&
@@ -404,6 +430,10 @@ export class CouponsService {
     return this.serializeCoupon(updated);
   }
 
+  /**
+   * Admin xóa mã giảm giá. Nếu mã đã từng được dùng trong DonHang hoặc LichSuSuDungMa
+   * thì chặn xóa để bảo toàn lịch sử tài chính và yêu cầu vô hiệu hóa thay thế.
+   */
   async remove(id: number) {
     const existing = await this.prisma.db.orm.public.MaGiamGia.first({
       maGiamGia: id,

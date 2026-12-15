@@ -9,6 +9,10 @@ import { ROLES_KEY } from './roles.decorator';
 import { normalizeRoleName, type RoleName } from './auth.types';
 import type { RequestWithUser } from './jwt-auth.guard';
 
+/**
+ * Guard kiểm tra phân quyền theo vai trò (@Roles('Admin'), @Roles('Instructor', 'Admin'), ...).
+ * Tự động chuẩn hóa tên vai trò từ DB (HocVien/GiangVien/Admin) để không bị lệch giữa các module.
+ */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -19,6 +23,7 @@ export class RolesGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
 
+    // Nếu route không gắn @Roles thì cho phép mọi tài khoản đã đăng nhập truy cập.
     if (!requiredRoles || requiredRoles.length === 0) {
       return true;
     }
