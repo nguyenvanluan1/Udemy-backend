@@ -17,14 +17,92 @@ export class VodService {
     private readonly prisma: PrismaService,
     private readonly r2Service: R2Service,
   ) {}
+  // Kiểm tra bài học có thuộc khóa học của giảng viên không
+  private async getOwnedLesson(lessonId: number, userId: number) {
+    const lesson = await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: lessonId,
+    }).first();
 
-  // Đưa video vào hàng đợi xử lý
-  async processVideo(lessonId: number) {
+    if (!lesson) {
+      throw new NotFoundException('Không tìm thấy bài học');
+    }
+
+    const chapter = await this.prisma.db.orm.public.ChuongHoc.where({
+      maChuongHoc: lesson.maChuongHoc,
+    }).first();
+
+    if (!chapter) {
+      throw new NotFoundException('Không tìm thấy chương học');
+    }
+
+    const course = await this.prisma.db.orm.public.KhoaHoc.where({
+      maKhoaHoc: chapter.maKhoaHoc,
+    }).first();
+
+    if (!course) {
+      throw new NotFoundException('Không tìm thấy khóa học');
+    }
+
+    if (course.maGiangVien !== userId) {
+      throw new ForbiddenException('Bạn không có quyền quản lý bài học này');
+    }
+
+    return lesson;
+  }
+  // Tạo URL upload và lưu đường dẫn video gốc vào database
+  async createUploadUrl(lessonId: number, userId: number) {
+    const lesson = await this.getOwnedLesson(lessonId, userId);
+
+    if (lesson.loaiBaiHoc !== 'Video') {
+      throw new BadRequestException('Bài học này không phải video');
+    }
+
+    const result = await this.r2Service.createUploadUrl(lessonId);
+
+    await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: lessonId,
+    }).update({
+      khoaVideoGoc: result.rawKey,
+      duongDanHLS: null,
+      trangThaiVideo: null,
+    });
+
+    return {
+      success: true,
+      lessonId,
+      uploadUrl: result.uploadUrl,
+      rawKey: result.rawKey,
+      method: result.method,
+      contentType: result.contentType,
+      expiresIn: result.expiresIn,
+    };
+  }
+  // Kiểm tra file và đưa video vào hàng đợi xử lý
+  async processVideo(lessonId: number, userId: number) {
+    const lesson = await this.getOwnedLesson(lessonId, userId);
+
+    if (lesson.loaiBaiHoc !== 'Video') {
+      throw new BadRequestException('Bài học này không phải video');
+    }
+
+    if (!lesson.khoaVideoGoc) {
+      throw new BadRequestException('Bài học chưa có đường dẫn video gốc');
+    }
+
+    const fileExists = await this.r2Service.checkFileExists(
+      lesson.khoaVideoGoc,
+    );
+
+    if (!fileExists) {
+      throw new BadRequestException('Video chưa được upload lên R2 thành công');
+    }
+
     const job = await this.videoQueue.add('process-video', {
       lessonId,
     });
 
     return {
+      success: true,
       message: 'Video đã được đưa vào hàng đợi xử lý',
       jobId: job.id,
       lessonId,
@@ -45,10 +123,6 @@ export class VodService {
       throw new BadRequestException('Bài học này không phải video');
     }
 
-    if (lesson.trangThaiVideo !== 'READY' || !lesson.duongDanHLS) {
-      throw new BadRequestException('Video chưa sẵn sàng');
-    }
-
     const chapter = await this.prisma.db.orm.public.ChuongHoc.where({
       maChuongHoc: lesson.maChuongHoc,
     }).first();
@@ -57,8 +131,19 @@ export class VodService {
       throw new NotFoundException('Không tìm thấy chương học');
     }
 
-    // Bài học xem thử không cần đăng ký khóa học
-    if (!lesson.laBaiHocXemThu) {
+    const course = await this.prisma.db.orm.public.KhoaHoc.where({
+      maKhoaHoc: chapter.maKhoaHoc,
+    }).first();
+
+    if (!course) {
+      throw new NotFoundException('Không tìm thấy khóa học');
+    }
+
+    // Kiểm tra người xem có phải giảng viên sở hữu khóa học không
+    const isOwner = course.maGiangVien === userId;
+
+    // Giảng viên sở hữu khóa học và bài học xem thử không cần đăng ký
+    if (!isOwner && !lesson.laBaiHocXemThu) {
       const activeRegistration =
         await this.prisma.db.orm.public.DangKyKhoaHoc.where({
           maNguoiDung: userId,
@@ -79,10 +164,17 @@ export class VodService {
       }
     }
 
-    const progress = await this.prisma.db.orm.public.TienDoBaiHoc.where({
-      maNguoiDung: userId,
-      maBaiHoc: lessonId,
-    }).first();
+    if (lesson.trangThaiVideo !== 'READY' || !lesson.duongDanHLS) {
+      throw new BadRequestException('Video chưa sẵn sàng');
+    }
+
+    // Không lấy tiến độ học viên khi giảng viên xem trước
+    const progress = isOwner
+      ? null
+      : await this.prisma.db.orm.public.TienDoBaiHoc.where({
+          maNguoiDung: userId,
+          maBaiHoc: lessonId,
+        }).first();
 
     return {
       success: true,
@@ -90,6 +182,7 @@ export class VodService {
       lessonName: lesson.tenBaiHoc,
       duration: lesson.thoiLuongGiay,
       videoStatus: lesson.trangThaiVideo,
+      isOwner,
       playbackUrl: `/vod/lessons/${lessonId}/hls/master.m3u8`,
       progress: {
         lastPositionSec: progress?.viTriXemCuoi ?? 0,
@@ -99,14 +192,13 @@ export class VodService {
     };
   }
 
-  // Đọc playlist hoặc cấp URL segment HLS
+  // Đọc playlist hoặc segment HLS trực tiếp từ R2
   async getHlsFile(lessonId: number, userId: number, fileName: string) {
     // Kiểm tra JWT, quyền đăng ký và trạng thái video
     await this.getPlaybackInfo(lessonId, userId);
 
     // Chỉ cho phép các file HLS hợp lệ
     const isPlaylist = /^(master|variant_[0-2])\.m3u8$/.test(fileName);
-
     const isSegment = /^segment_[0-2]_\d+\.ts$/.test(fileName);
 
     if (!isPlaylist && !isSegment) {
@@ -128,17 +220,17 @@ export class VodService {
 
     const fileKey = `${hlsPrefix}/${fileName}`;
 
-    // Nếu là segment thì trả URL có chữ ký của R2
+    // Đọc segment dạng nhị phân từ R2
     if (isSegment) {
-      const url = await this.r2Service.createDownloadUrl(fileKey, 3600);
+      const content = await this.r2Service.getFileBuffer(fileKey);
 
       return {
         type: 'segment' as const,
-        url,
+        content,
       };
     }
 
-    // Nếu là playlist thì đọc nội dung từ R2
+    // Đọc nội dung playlist từ R2
     const originalContent = await this.r2Service.getFileText(fileKey);
 
     // Thay đường dẫn playlist/segment thành API backend
@@ -168,6 +260,7 @@ export class VodService {
       content: rewrittenContent,
     };
   }
+
   // Lưu tiến độ xem video
   async updateProgress(
     lessonId: number,
@@ -177,6 +270,16 @@ export class VodService {
   ) {
     // Kiểm tra quyền xem bài học
     const playback = await this.getPlaybackInfo(lessonId, userId);
+
+    // Giảng viên xem trước không lưu tiến độ học viên
+    if (playback.isOwner) {
+      return {
+        success: true,
+        skipped: true,
+        message: 'Giảng viên xem trước không lưu tiến độ học viên',
+        lessonId,
+      };
+    }
 
     // Ưu tiên thời lượng thực tế trong database
     const duration = Number(playback.duration || clientDuration);

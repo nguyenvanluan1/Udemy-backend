@@ -15,7 +15,6 @@ export class CoursesService {
   constructor(private prisma: PrismaService) {}
 
   // Lấy danh sách khóa học đã được duyệt
-  // Lấy danh sách khóa học đã được duyệt
   async findAll(page = 1, limit = 12) {
     const allCourses = await this.prisma.db.orm.public.KhoaHoc.where({
       trangThai: 'DaDuyet',
@@ -48,7 +47,37 @@ export class CoursesService {
       limit,
     };
   }
+  async findAllForAdmin(page = 1, limit = 12) {
+    const allCourses =
+      await this.prisma.db.orm.public.KhoaHoc.include('giangVien').all();
 
+    const total = allCourses.length;
+    const totalPages = Math.ceil(total / limit);
+    const startIndex = (page - 1) * limit;
+
+    const items = allCourses
+      .slice(startIndex, startIndex + limit)
+      .map((course) => ({
+        id: course.maKhoaHoc,
+        title: course.tenKhoaHoc,
+        slug: course.duongDan,
+        thumbnailUrl: course.anhBia,
+        price: Number(course.giaKhuyenMai ?? course.giaGoc),
+        status: course.trangThai,
+        instructor: {
+          id: course.giangVien.maNguoiDung,
+          fullName: course.giangVien.hoTen,
+        },
+      }));
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+    };
+  }
   // Lấy chi tiết một khóa học
   async findOne(id: number) {
     const course = await this.prisma.db.orm.public.KhoaHoc.where({
@@ -86,11 +115,9 @@ export class CoursesService {
       throw new ConflictException('Đường dẫn khóa học đã tồn tại');
     }
 
-    if (
-      dto.giaKhuyenMai !== undefined &&
-      dto.giaGoc !== undefined &&
-      dto.giaKhuyenMai > dto.giaGoc
-    ) {
+    const giaGoc = dto.giaGoc ?? 0;
+
+    if (dto.giaKhuyenMai !== undefined && dto.giaKhuyenMai > giaGoc) {
       throw new BadRequestException(
         'Giá khuyến mãi không được lớn hơn giá gốc',
       );
@@ -102,8 +129,9 @@ export class CoursesService {
       tenKhoaHoc: dto.tenKhoaHoc,
       duongDan: dto.duongDan,
       giaGoc: String(dto.giaGoc ?? 0),
-      trangThai: 'BanNhap' as const,
-
+      trangThai: 'DaDuyet' as const,
+      ngayXuatBan: new Date(),
+      lyDoTuChoi: null,
       ...(dto.moTaNgan !== undefined && {
         moTaNgan: dto.moTaNgan,
       }),
@@ -140,12 +168,6 @@ export class CoursesService {
 
     if (course.maGiangVien !== maGiangVien) {
       throw new ForbiddenException('Bạn không có quyền sửa khóa học này');
-    }
-
-    if (course.trangThai === 'ChoDuyet' || course.trangThai === 'DaDuyet') {
-      throw new BadRequestException(
-        'Không thể sửa khóa học đang chờ duyệt hoặc đã được duyệt',
-      );
     }
 
     if (dto.maDanhMuc !== undefined) {
@@ -227,90 +249,116 @@ export class CoursesService {
   }
 
   // Xóa khóa học
+
+  // Xóa khóa học
   async remove(id: number, maGiangVien: number) {
-    const course = await this.prisma.db.orm.public.KhoaHoc.where({
-      maKhoaHoc: id,
-    }).first();
+    return this.prisma.db.transaction(async (tx) => {
+      const course = await tx.orm.public.KhoaHoc.where({
+        maKhoaHoc: id,
+      })
+        .forUpdate()
+        .first();
 
-    if (!course) {
-      throw new NotFoundException('Không tìm thấy khóa học');
-    }
+      if (!course) {
+        throw new NotFoundException('Không tìm thấy khóa học');
+      }
 
-    if (course.maGiangVien !== maGiangVien) {
-      throw new ForbiddenException('Bạn không có quyền xóa khóa học này');
-    }
+      if (course.maGiangVien !== maGiangVien) {
+        throw new ForbiddenException('Bạn không có quyền xóa khóa học này');
+      }
 
-    if (course.trangThai === 'DaDuyet') {
-      throw new BadRequestException('Không thể xóa khóa học đã được duyệt');
-    }
+      if (course.trangThai === 'NgungBan') {
+        throw new BadRequestException('Khóa học đã ngừng bán');
+      }
 
-    return this.prisma.db.orm.public.KhoaHoc.where({ maKhoaHoc: id }).delete();
-  }
+      // Kiểm tra lịch sử đăng ký
+      const enrollment = await tx.orm.public.DangKyKhoaHoc.where({
+        maKhoaHoc: id,
+      }).first();
 
-  // Gửi khóa học lên Admin duyệt
-  async submit(id: number, maGiangVien: number) {
-    const course = await this.prisma.db.orm.public.KhoaHoc.where({
-      maKhoaHoc: id,
-    }).first();
+      // Kiểm tra lịch sử đơn hàng
+      const orderDetail = await tx.orm.public.ChiTietDonHang.where({
+        maKhoaHoc: id,
+      }).first();
 
-    if (!course) {
-      throw new NotFoundException('Không tìm thấy khóa học');
-    }
+      // Kiểm tra đánh giá
+      const review = await tx.orm.public.DanhGia.where({
+        maKhoaHoc: id,
+      }).first();
 
-    if (course.maGiangVien !== maGiangVien) {
-      throw new ForbiddenException('Bạn không có quyền gửi duyệt khóa học này');
-    }
+      // Kiểm tra chứng chỉ
+      const certificate = await tx.orm.public.ChungChi.where({
+        maKhoaHoc: id,
+      }).first();
 
-    if (course.trangThai !== 'BanNhap' && course.trangThai !== 'TuChoi') {
-      throw new BadRequestException(
-        'Khóa học không thể gửi duyệt ở trạng thái hiện tại',
-      );
-    }
+      // Lấy danh sách chương học
+      const sections = await tx.orm.public.ChuongHoc.where({
+        maKhoaHoc: id,
+      }).all();
 
-    return this.prisma.db.orm.public.KhoaHoc.where({ maKhoaHoc: id }).update({
-      trangThai: 'ChoDuyet',
-      lyDoTuChoi: null,
-    });
-  }
+      // Kiểm tra tiến độ học tập
+      let hasProgress = false;
 
-  // Admin duyệt khóa học
-  async approve(id: number) {
-    const course = await this.prisma.db.orm.public.KhoaHoc.where({
-      maKhoaHoc: id,
-    }).first();
+      for (const section of sections) {
+        const lessons = await tx.orm.public.BaiHoc.where({
+          maChuongHoc: section.maChuongHoc,
+        }).all();
 
-    if (!course) {
-      throw new NotFoundException('Không tìm thấy khóa học');
-    }
+        for (const lesson of lessons) {
+          const progress = await tx.orm.public.TienDoBaiHoc.where({
+            maBaiHoc: lesson.maBaiHoc,
+          }).first();
 
-    if (course.trangThai !== 'ChoDuyet') {
-      throw new BadRequestException('Khóa học không ở trạng thái chờ duyệt');
-    }
+          if (progress) {
+            hasProgress = true;
+            break;
+          }
+        }
 
-    return this.prisma.db.orm.public.KhoaHoc.where({ maKhoaHoc: id }).update({
-      trangThai: 'DaDuyet',
-      ngayXuatBan: new Date(),
-      lyDoTuChoi: null,
-    });
-  }
+        if (hasProgress) break;
+      }
 
-  // Admin từ chối khóa học
-  async reject(id: number, lyDoTuChoi: string) {
-    const course = await this.prisma.db.orm.public.KhoaHoc.where({
-      maKhoaHoc: id,
-    }).first();
+      // Nếu có lịch sử thì chỉ ngừng bán
+      if (enrollment || orderDetail || review || certificate || hasProgress) {
+        await tx.orm.public.KhoaHoc.where({
+          maKhoaHoc: id,
+        }).update({
+          trangThai: 'NgungBan',
+        });
 
-    if (!course) {
-      throw new NotFoundException('Không tìm thấy khóa học');
-    }
+        return {
+          message: 'Khóa học đã được ngừng bán vì có dữ liệu lịch sử',
+          trangThai: 'NgungBan',
+        };
+      }
 
-    if (course.trangThai !== 'ChoDuyet') {
-      throw new BadRequestException('Khóa học không ở trạng thái chờ duyệt');
-    }
+      // Nếu chưa có lịch sử thì xóa vật lý
 
-    return this.prisma.db.orm.public.KhoaHoc.where({ maKhoaHoc: id }).update({
-      trangThai: 'TuChoi',
-      lyDoTuChoi,
+      // Xóa khỏi giỏ hàng
+      await tx.orm.public.ChiTietGioHang.where({
+        maKhoaHoc: id,
+      }).delete();
+
+      // Xóa bài học
+      for (const section of sections) {
+        await tx.orm.public.BaiHoc.where({
+          maChuongHoc: section.maChuongHoc,
+        }).delete();
+      }
+
+      // Xóa chương học
+      await tx.orm.public.ChuongHoc.where({
+        maKhoaHoc: id,
+      }).delete();
+
+      // Xóa khóa học
+      await tx.orm.public.KhoaHoc.where({
+        maKhoaHoc: id,
+      }).delete();
+
+      return {
+        message: 'Xóa khóa học thành công',
+      };
     });
   }
 }

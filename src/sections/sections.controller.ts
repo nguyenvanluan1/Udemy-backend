@@ -29,12 +29,12 @@ interface AuthenticatedRequest {
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('GiangVien', 'Admin')
 export class SectionsController {
   constructor(private readonly sectionsService: SectionsService) {}
 
-  // Lấy danh sách chương của khóa học
+  // Giảng viên sở hữu khóa học hoặc học viên đã đăng ký được xem chương
   @Get('courses/:courseId/sections')
+  @Roles('GiangVien', 'HocVien')
   findAll(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Request() req: AuthenticatedRequest,
@@ -42,8 +42,9 @@ export class SectionsController {
     return this.sectionsService.findAll(courseId, req.user.maNguoiDung);
   }
 
-  // Thêm chương mới
+  // Chỉ giảng viên được thêm chương
   @Post('courses/:courseId/sections')
+  @Roles('GiangVien')
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Request() req: AuthenticatedRequest,
@@ -52,8 +53,9 @@ export class SectionsController {
     return this.sectionsService.create(courseId, req.user.maNguoiDung, dto);
   }
 
-  // Cập nhật chương
+  // Chỉ giảng viên được cập nhật chương
   @Put('sections/:id')
+  @Roles('GiangVien')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: AuthenticatedRequest,
@@ -62,8 +64,9 @@ export class SectionsController {
     return this.sectionsService.update(id, req.user.maNguoiDung, dto);
   }
 
-  // Xóa chương
+  // Chỉ giảng viên được xóa chương
   @Delete('sections/:id')
+  @Roles('GiangVien')
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: AuthenticatedRequest,
@@ -71,8 +74,9 @@ export class SectionsController {
     return this.sectionsService.remove(id, req.user.maNguoiDung);
   }
 
-  // Sắp xếp chương
+  // Chỉ giảng viên được sắp xếp chương
   @Patch('courses/:courseId/sections/reorder')
+  @Roles('GiangVien')
   reorder(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Request() req: AuthenticatedRequest,

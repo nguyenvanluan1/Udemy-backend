@@ -15,8 +15,8 @@ import { ReorderLessonsDto } from './dto/reorder-lessons.dto';
 export class LessonsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // Kiểm tra quyền sở hữu chương học
-  private async checkSectionAccess(sectionId: number, instructorId: number) {
+  // Kiểm tra chương và khóa học
+  private async getSectionAndCourse(sectionId: number) {
     const section = await this.prisma.db.orm.public.ChuongHoc.where({
       maChuongHoc: sectionId,
     }).first();
@@ -33,6 +33,16 @@ export class LessonsService {
       throw new NotFoundException('Khóa học không tồn tại');
     }
 
+    return { section, course };
+  }
+
+  // Kiểm tra quyền quản lý của giảng viên
+  private async checkSectionInstructorAccess(
+    sectionId: number,
+    instructorId: number,
+  ) {
+    const { section, course } = await this.getSectionAndCourse(sectionId);
+
     if (course.maGiangVien !== instructorId) {
       throw new ForbiddenException('Bạn không có quyền quản lý chương học này');
     }
@@ -40,9 +50,51 @@ export class LessonsService {
     return section;
   }
 
+  // Kiểm tra học viên đã đăng ký khóa học
+  private async checkStudentEnrollment(courseId: number, userId: number) {
+    const studying = await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+      maNguoiDung: userId,
+      maKhoaHoc: courseId,
+      trangThai: 'DangHoc',
+    }).first();
+
+    if (studying) {
+      return studying;
+    }
+
+    const completed = await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+      maNguoiDung: userId,
+      maKhoaHoc: courseId,
+      trangThai: 'HoanThanh',
+    }).first();
+
+    if (completed) {
+      return completed;
+    }
+
+    throw new ForbiddenException(
+      'Bạn chưa đăng ký hoặc không còn quyền truy cập khóa học này',
+    );
+  }
+
+  // Kiểm tra quyền xem chương của giảng viên hoặc học viên
+  private async checkSectionViewAccess(sectionId: number, userId: number) {
+    const { section, course } = await this.getSectionAndCourse(sectionId);
+
+    // Giảng viên sở hữu khóa học được xem
+    if (course.maGiangVien === userId) {
+      return section;
+    }
+
+    // Học viên phải có đăng ký hợp lệ
+    await this.checkStudentEnrollment(course.maKhoaHoc, userId);
+
+    return section;
+  }
+
   // Lấy danh sách bài học
-  async findAll(sectionId: number, instructorId: number) {
-    await this.checkSectionAccess(sectionId, instructorId);
+  async findAll(sectionId: number, userId: number) {
+    await this.checkSectionViewAccess(sectionId, userId);
 
     const lessons = await this.prisma.db.orm.public.BaiHoc.where({
       maChuongHoc: sectionId,
@@ -52,7 +104,7 @@ export class LessonsService {
   }
 
   // Lấy chi tiết bài học
-  async findOne(id: number, instructorId: number) {
+  async findOne(id: number, userId: number) {
     const lesson = await this.prisma.db.orm.public.BaiHoc.where({
       maBaiHoc: id,
     }).first();
@@ -61,14 +113,14 @@ export class LessonsService {
       throw new NotFoundException('Bài học không tồn tại');
     }
 
-    await this.checkSectionAccess(lesson.maChuongHoc, instructorId);
+    await this.checkSectionViewAccess(lesson.maChuongHoc, userId);
 
     return lesson;
   }
 
   // Tạo bài học
   async create(sectionId: number, instructorId: number, dto: CreateLessonDto) {
-    await this.checkSectionAccess(sectionId, instructorId);
+    await this.checkSectionInstructorAccess(sectionId, instructorId);
 
     const duplicate = await this.prisma.db.orm.public.BaiHoc.where({
       maChuongHoc: sectionId,
@@ -94,7 +146,15 @@ export class LessonsService {
 
   // Cập nhật bài học
   async update(id: number, instructorId: number, dto: UpdateLessonDto) {
-    const lesson = await this.findOne(id, instructorId);
+    const lesson = await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: id,
+    }).first();
+
+    if (!lesson) {
+      throw new NotFoundException('Bài học không tồn tại');
+    }
+
+    await this.checkSectionInstructorAccess(lesson.maChuongHoc, instructorId);
 
     if (dto.thuTu !== undefined) {
       const duplicate = await this.prisma.db.orm.public.BaiHoc.where({
@@ -143,28 +203,69 @@ export class LessonsService {
       updateData.thuTu = dto.thuTu;
     }
 
-    await this.prisma.db.orm.public.BaiHoc.where({ maBaiHoc: id }).update(
-      updateData,
-    );
+    await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: id,
+    }).update(updateData);
 
-    return this.prisma.db.orm.public.BaiHoc.where({ maBaiHoc: id }).first();
+    return this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: id,
+    }).first();
   }
 
   // Xóa bài học
+
+  // Xóa bài học
   async remove(id: number, instructorId: number) {
-    const lesson = await this.findOne(id, instructorId);
+    const lesson = await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: id,
+    }).first();
 
-    await this.prisma.db.orm.public.BaiHoc.where({ maBaiHoc: id }).delete();
+    if (!lesson) {
+      throw new NotFoundException('Bài học không tồn tại');
+    }
 
-    const remaining = await this.prisma.db.orm.public.BaiHoc.where({
-      maChuongHoc: lesson.maChuongHoc,
-    }).all();
+    await this.checkSectionInstructorAccess(lesson.maChuongHoc, instructorId);
 
-    await this.reorderRecords(remaining.sort((a, b) => a.thuTu - b.thuTu));
+    return this.prisma.db.transaction(async (tx) => {
+      // Xóa tiến độ học tập của bài học
+      await tx.orm.public.TienDoBaiHoc.where({
+        maBaiHoc: id,
+      }).delete();
 
-    return {
-      message: 'Xóa bài học thành công',
-    };
+      // Xóa bài học
+      await tx.orm.public.BaiHoc.where({
+        maBaiHoc: id,
+      }).delete();
+
+      // Lấy các bài học còn lại
+      const remaining = await tx.orm.public.BaiHoc.where({
+        maChuongHoc: lesson.maChuongHoc,
+      }).all();
+
+      const sortedLessons = remaining.sort((a, b) => a.thuTu - b.thuTu);
+
+      // Đưa thứ tự về giá trị tạm để tránh trùng thứ tự
+      for (const item of sortedLessons) {
+        await tx.orm.public.BaiHoc.where({
+          maBaiHoc: item.maBaiHoc,
+        }).update({
+          thuTu: -item.maBaiHoc,
+        });
+      }
+
+      // Đánh lại thứ tự từ 1
+      for (let i = 0; i < sortedLessons.length; i++) {
+        await tx.orm.public.BaiHoc.where({
+          maBaiHoc: sortedLessons[i].maBaiHoc,
+        }).update({
+          thuTu: i + 1,
+        });
+      }
+
+      return {
+        message: 'Xóa bài học và tiến độ học tập thành công',
+      };
+    });
   }
 
   // Sắp xếp lại bài học
@@ -173,7 +274,7 @@ export class LessonsService {
     instructorId: number,
     dto: ReorderLessonsDto,
   ) {
-    await this.checkSectionAccess(sectionId, instructorId);
+    await this.checkSectionInstructorAccess(sectionId, instructorId);
 
     const lessons = await this.prisma.db.orm.public.BaiHoc.where({
       maChuongHoc: sectionId,
@@ -191,7 +292,7 @@ export class LessonsService {
 
     if (existingIds.some((id, index) => id !== submittedIds[index])) {
       throw new BadRequestException(
-        'Danh sách chứa bài học không thuộc chương này',
+        'Danh sách chứa bài học không thuộc chương này hoặc bị trùng',
       );
     }
 
@@ -209,13 +310,17 @@ export class LessonsService {
     for (const lesson of lessons) {
       await this.prisma.db.orm.public.BaiHoc.where({
         maBaiHoc: lesson.maBaiHoc,
-      }).update({ thuTu: -lesson.maBaiHoc });
+      }).update({
+        thuTu: -lesson.maBaiHoc,
+      });
     }
 
     for (let i = 0; i < lessons.length; i++) {
       await this.prisma.db.orm.public.BaiHoc.where({
         maBaiHoc: lessons[i].maBaiHoc,
-      }).update({ thuTu: i + 1 });
+      }).update({
+        thuTu: i + 1,
+      });
     }
   }
 }

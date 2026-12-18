@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   S3Client,
   HeadBucketCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   GetObjectCommand,
 } from '@aws-sdk/client-s3';
@@ -46,7 +47,44 @@ export class R2Service {
       bucket: this.bucketName,
     };
   }
+  // Kiểm tra file có tồn tại trên R2 hay không
+  async checkFileExists(key: string): Promise<boolean> {
+    try {
+      await this.s3.send(
+        new HeadObjectCommand({
+          Bucket: this.bucketName,
+          Key: key,
+        }),
+      );
 
+      return true;
+    } catch (error: any) {
+      if (
+        error.name === 'NotFound' ||
+        error.$metadata?.httpStatusCode === 404
+      ) {
+        return false;
+      }
+
+      throw error;
+    }
+  }
+  async getFileBuffer(key: string): Promise<Buffer> {
+    const response = await this.s3.send(
+      new GetObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+      }),
+    );
+
+    if (!response.Body) {
+      throw new Error('Không đọc được nội dung file từ R2');
+    }
+
+    const bytes = await response.Body.transformToByteArray();
+
+    return Buffer.from(bytes);
+  }
   async createUploadUrl(lessonId: number) {
     const rawKey = `videos/raw/${lessonId}/${randomUUID()}.mp4`;
 
