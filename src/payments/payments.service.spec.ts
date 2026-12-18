@@ -8,8 +8,8 @@ describe('PaymentsService (VNPay)', () => {
   beforeEach(() => {
     process.env = {
       ...originalEnv,
-      VNPAY_TMN_CODE: 'TESTTMN01',
-      VNPAY_HASH_SECRET: 'TEST_SECRET_KEY_1234567890ABCDEF',
+      VNPAY_TMN_CODE: 'HF7HALLP',
+      VNPAY_HASH_SECRET: 'HNQKCCVJCDEGEEDIQZXXYXVQSQQDXCJG',
       VNPAY_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
       VNPAY_RETURN_URL: 'http://localhost:3001/payments/vnpay/return',
     };
@@ -72,7 +72,8 @@ describe('PaymentsService (VNPay)', () => {
             forUpdate: () => ({ first: async () => order }),
             update: async (data: any) => {
               orderUpdates.push(data);
-              return { ...order, ...data };
+              Object.assign(order, data);
+              return { ...order };
             },
           }),
         },
@@ -89,7 +90,8 @@ describe('PaymentsService (VNPay)', () => {
             }),
             update: async (data: any) => {
               paymentUpdates.push(data);
-              return { ...payment, ...data };
+              Object.assign(payment, data);
+              return { ...payment };
             },
             updateAndCount: async () => 1,
           }),
@@ -297,9 +299,9 @@ describe('PaymentsService (VNPay)', () => {
     expect(enrollmentCreates).toHaveLength(0);
   });
 
-  it('handleVnpayReturn verifies signature and never modifies DB state', async () => {
+  it('handleVnpayReturn verifies signature, confirms order idempotently, and prevents duplicate IPN processing', async () => {
     delete process.env['FRONTEND_URL'];
-    const { service, enrollmentCreates, orderUpdates } =
+    const { service, paymentUpdates, orderUpdates, enrollmentCreates, incomeCreates } =
       createServiceWithMocks();
 
     const params = {
@@ -307,20 +309,54 @@ describe('PaymentsService (VNPay)', () => {
       vnp_Amount: '50000000',
       vnp_ResponseCode: '00',
       vnp_TransactionStatus: '00',
+      vnp_TransactionNo: '77788899',
     };
     const vnp_SecureHash = service.signVnpayParams(
       params,
       process.env['VNPAY_HASH_SECRET']!,
     );
 
-    const res = await service.handleVnpayReturn({ ...params, vnp_SecureHash });
-    expect(res).toMatchObject({
+    const returnRes = await service.handleVnpayReturn({ ...params, vnp_SecureHash });
+    expect(returnRes).toMatchObject({
       verified: true,
       success: true,
       status: 'success',
       maDonHangCode: 'EDU20261211ABC',
+      trangThaiThanhToan: 'ThanhCong',
+      trangThaiDonHang: 'DaThanhToan',
     });
-    expect(enrollmentCreates).toHaveLength(0);
+    expect(paymentUpdates).toHaveLength(1);
+    expect(orderUpdates).toHaveLength(1);
+    expect(enrollmentCreates).toHaveLength(1);
+    expect(incomeCreates).toHaveLength(1);
+
+    // Calling IPN afterwards must be idempotent and not duplicate enrollment or income
+    const ipnRes = await service.handleVnpayIpn({ ...params, vnp_SecureHash });
+    expect(ipnRes).toEqual({ RspCode: '02', Message: 'Order already confirmed' });
+    expect(enrollmentCreates).toHaveLength(1);
+    expect(incomeCreates).toHaveLength(1);
+  });
+
+  it('handleVnpayReturn rejects invalid signature and does not modify DB state', async () => {
+    delete process.env['FRONTEND_URL'];
+    const { service, paymentUpdates, orderUpdates, enrollmentCreates } =
+      createServiceWithMocks();
+
+    const res = await service.handleVnpayReturn({
+      vnp_TxnRef: 'EDU123456',
+      vnp_Amount: '50000000',
+      vnp_ResponseCode: '00',
+      vnp_TransactionStatus: '00',
+      vnp_SecureHash: 'bad_signature',
+    });
+
+    expect(res).toMatchObject({
+      verified: false,
+      success: false,
+      status: 'invalid_signature',
+    });
+    expect(paymentUpdates).toHaveLength(0);
     expect(orderUpdates).toHaveLength(0);
+    expect(enrollmentCreates).toHaveLength(0);
   });
 });
