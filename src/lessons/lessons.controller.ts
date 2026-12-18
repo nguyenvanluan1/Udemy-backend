@@ -29,12 +29,12 @@ interface AuthenticatedRequest {
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('GiangVien', 'Admin')
 export class LessonsController {
   constructor(private readonly lessonsService: LessonsService) {}
 
-  // Danh sách bài học trong chương
+  // Giảng viên sở hữu khóa học hoặc học viên đã đăng ký được xem danh sách
   @Get('sections/:sectionId/lessons')
+  @Roles('GiangVien', 'HocVien')
   findAll(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Request() req: AuthenticatedRequest,
@@ -42,8 +42,9 @@ export class LessonsController {
     return this.lessonsService.findAll(sectionId, req.user.maNguoiDung);
   }
 
-  // Chi tiết bài học
+  // Giảng viên sở hữu khóa học hoặc học viên đã đăng ký được xem chi tiết
   @Get('lessons/:id')
+  @Roles('GiangVien', 'HocVien')
   findOne(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: AuthenticatedRequest,
@@ -51,8 +52,9 @@ export class LessonsController {
     return this.lessonsService.findOne(id, req.user.maNguoiDung);
   }
 
-  // Tạo bài học
+  // Chỉ giảng viên được tạo bài học
   @Post('sections/:sectionId/lessons')
+  @Roles('GiangVien')
   create(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Body() dto: CreateLessonDto,
@@ -61,8 +63,9 @@ export class LessonsController {
     return this.lessonsService.create(sectionId, req.user.maNguoiDung, dto);
   }
 
-  // Cập nhật bài học
+  // Chỉ giảng viên được cập nhật bài học
   @Put('lessons/:id')
+  @Roles('GiangVien')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateLessonDto,
@@ -71,8 +74,9 @@ export class LessonsController {
     return this.lessonsService.update(id, req.user.maNguoiDung, dto);
   }
 
-  // Xóa bài học
+  // Chỉ giảng viên được xóa bài học
   @Delete('lessons/:id')
+  @Roles('GiangVien')
   remove(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: AuthenticatedRequest,
@@ -80,8 +84,9 @@ export class LessonsController {
     return this.lessonsService.remove(id, req.user.maNguoiDung);
   }
 
-  // Sắp xếp bài học
+  // Chỉ giảng viên được sắp xếp bài học
   @Patch('sections/:sectionId/lessons/reorder')
+  @Roles('GiangVien')
   reorder(
     @Param('sectionId', ParseIntPipe) sectionId: number,
     @Body() dto: ReorderLessonsDto,

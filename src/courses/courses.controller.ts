@@ -4,7 +4,6 @@ import {
   Post,
   Put,
   Delete,
-  Patch,
   Param,
   Query,
   Body,
@@ -16,7 +15,6 @@ import {
 import { CoursesService } from './courses.service';
 import { CreateCourseDto } from './dto/create-course.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
-import { RejectCourseDto } from './dto/reject-course.dto';
 import { PaginationDto } from '../users/dto/pagination.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -26,7 +24,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 export class CoursesController {
   constructor(private readonly coursesService: CoursesService) {}
 
-  // Danh sách khóa học đã duyệt
+  // Danh sách khóa học đã xuất bản
   @Get()
   findAll(@Query() query: PaginationDto) {
     const page = Number(query.page) || 1;
@@ -57,7 +55,7 @@ export class CoursesController {
     return this.coursesService.create(req.user.maNguoiDung, dto);
   }
 
-  // Giảng viên cập nhật khóa học
+  // Giảng viên cập nhật khóa học của mình
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('GiangVien')
@@ -69,35 +67,11 @@ export class CoursesController {
     return this.coursesService.update(id, req.user.maNguoiDung, dto);
   }
 
-  // Giảng viên xóa khóa học
+  // Giảng viên xóa khóa học của mình
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('GiangVien')
   remove(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.coursesService.remove(id, req.user.maNguoiDung);
-  }
-
-  // Giảng viên gửi khóa học để duyệt
-  @Post(':id/submit')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('GiangVien')
-  submit(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
-    return this.coursesService.submit(id, req.user.maNguoiDung);
-  }
-
-  // Admin duyệt khóa học
-  @Patch('admin/:id/approve')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('Admin')
-  approve(@Param('id', ParseIntPipe) id: number) {
-    return this.coursesService.approve(id);
-  }
-
-  // Admin từ chối khóa học
-  @Patch('admin/:id/reject')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('Admin')
-  reject(@Param('id', ParseIntPipe) id: number, @Body() dto: RejectCourseDto) {
-    return this.coursesService.reject(id, dto.lyDoTuChoi);
   }
 }

@@ -42,7 +42,7 @@ export class VodController {
     return this.vodService.getPlaybackInfo(lessonId, req.user.maNguoiDung);
   }
 
-  // Lấy playlist HLS hoặc chuyển hướng đến segment trên R2
+  // Lấy playlist HLS hoặc trả segment trực tiếp từ backend
   @Get('lessons/:lessonId/hls/:fileName')
   @UseGuards(JwtAuthGuard)
   async getHlsFile(
@@ -60,7 +60,10 @@ export class VodController {
     res.setHeader('Cache-Control', 'private, no-store');
 
     if (result.type === 'segment') {
-      return res.redirect(302, result.url);
+      res.setHeader('Content-Type', 'video/mp2t');
+      res.setHeader('Content-Length', result.content.length);
+
+      return res.send(result.content);
     }
 
     res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
@@ -68,20 +71,26 @@ export class VodController {
     return res.send(result.content);
   }
 
-  // Tạo URL upload video - chỉ Giảng viên/Admin
+  // Tạo URL upload video - chỉ Giảng viên sở hữu khóa học
   @Post('lessons/:lessonId/upload-url')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('GiangVien', 'Admin')
-  async createUploadUrl(@Param('lessonId', ParseIntPipe) lessonId: number) {
-    return this.r2Service.createUploadUrl(lessonId);
+  @Roles('GiangVien')
+  async createUploadUrl(
+    @Param('lessonId', ParseIntPipe) lessonId: number,
+    @Req() req: any,
+  ) {
+    return this.vodService.createUploadUrl(lessonId, req.user.maNguoiDung);
   }
 
   // Đưa video vào hàng đợi xử lý - chỉ Giảng viên/Admin
   @Post('lessons/:lessonId/process')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('GiangVien', 'Admin')
-  async processVideo(@Param('lessonId', ParseIntPipe) lessonId: number) {
-    return this.vodService.processVideo(lessonId);
+  @Roles('GiangVien')
+  async processVideo(
+    @Param('lessonId', ParseIntPipe) lessonId: number,
+    @Req() req: any,
+  ) {
+    return this.vodService.processVideo(lessonId, req.user.maNguoiDung);
   }
 
   // Lưu tiến độ xem video
