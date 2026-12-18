@@ -291,7 +291,7 @@ model LichSuSuDungMa {
   updatedAt      temporal.UpdatedAt
 }
 
-model DangKyKhoaHoc {
+model DangKyKhoaHoc {Khoa
   maDangKy      Int             @id @default(autoincrement())
   maNguoiDung   Int
   nguoiDung     NguoiDung       @relation(fields: [maNguoiDung], references: [maNguoiDung])

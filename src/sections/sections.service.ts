@@ -15,8 +15,8 @@ import { ReorderSectionDto } from './dto/reorder-section.dto';
 export class SectionsService {
   constructor(private prisma: PrismaService) {}
 
-  // Kiểm tra khóa học và quyền sở hữu
-  private async checkCourseAccess(maKhoaHoc: number, maGiangVien: number) {
+  // Kiểm tra khóa học tồn tại
+  private async getCourse(maKhoaHoc: number) {
     const course = await this.prisma.db.orm.public.KhoaHoc.where({
       maKhoaHoc,
     }).first();
@@ -24,6 +24,13 @@ export class SectionsService {
     if (!course) {
       throw new NotFoundException('Không tìm thấy khóa học');
     }
+
+    return course;
+  }
+
+  // Kiểm tra quyền quản lý của giảng viên
+  private async checkCourseAccess(maKhoaHoc: number, maGiangVien: number) {
+    const course = await this.getCourse(maKhoaHoc);
 
     if (course.maGiangVien !== maGiangVien) {
       throw new ForbiddenException(
@@ -34,9 +41,51 @@ export class SectionsService {
     return course;
   }
 
+  // Kiểm tra học viên đã đăng ký khóa học
+  private async checkStudentEnrollment(maKhoaHoc: number, maNguoiDung: number) {
+    const studying = await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+      maNguoiDung,
+      maKhoaHoc,
+      trangThai: 'DangHoc',
+    }).first();
+
+    if (studying) {
+      return studying;
+    }
+
+    const completed = await this.prisma.db.orm.public.DangKyKhoaHoc.where({
+      maNguoiDung,
+      maKhoaHoc,
+      trangThai: 'HoanThanh',
+    }).first();
+
+    if (completed) {
+      return completed;
+    }
+
+    throw new ForbiddenException(
+      'Bạn chưa đăng ký hoặc không còn quyền truy cập khóa học này',
+    );
+  }
+
+  // Kiểm tra quyền xem chương của giảng viên hoặc học viên
+  private async checkCourseViewAccess(maKhoaHoc: number, maNguoiDung: number) {
+    const course = await this.getCourse(maKhoaHoc);
+
+    // Giảng viên sở hữu khóa học được xem
+    if (course.maGiangVien === maNguoiDung) {
+      return course;
+    }
+
+    // Học viên phải có đăng ký hợp lệ
+    await this.checkStudentEnrollment(maKhoaHoc, maNguoiDung);
+
+    return course;
+  }
+
   // Lấy danh sách chương của khóa học
-  async findAll(maKhoaHoc: number, maGiangVien: number) {
-    await this.checkCourseAccess(maKhoaHoc, maGiangVien);
+  async findAll(maKhoaHoc: number, maNguoiDung: number) {
+    await this.checkCourseViewAccess(maKhoaHoc, maNguoiDung);
 
     const sections = await this.prisma.db.orm.public.ChuongHoc.where({
       maKhoaHoc,
@@ -201,8 +250,10 @@ export class SectionsService {
       });
     }
 
-    return this.prisma.db.orm.public.ChuongHoc.where({
+    const result = await this.prisma.db.orm.public.ChuongHoc.where({
       maKhoaHoc,
     }).all();
+
+    return result.sort((a, b) => a.thuTu - b.thuTu);
   }
 }
