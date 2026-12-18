@@ -38,25 +38,28 @@ export class PaymentsService {
   ) {}
 
   /** Đọc cấu hình VNPay từ biến môi trường (.env). */
-  private getConfig() {
-    const tmnCode = process.env['VNPAY_TMN_CODE'];
-    const hashSecret = process.env['VNPAY_HASH_SECRET'];
-    const paymentUrl =
-      process.env['VNPAY_URL'] ??
-      'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
-    const port = process.env['PORT'] ?? '3001';
-    const returnUrl =
-      process.env['VNPAY_RETURN_URL'] ??
-      `http://localhost:${port}/payments/vnpay/return`;
 
-    if (!tmnCode || !hashSecret) {
-      throw new InternalServerErrorException(
-        'Chưa cấu hình đầy đủ thông tin VNPay (VNPAY_TMN_CODE, VNPAY_HASH_SECRET) trong file .env',
-      );
-    }
+private getConfig() {
+  const tmnCode = process.env['VNPAY_TMN_CODE'];
+  const hashSecret = process.env['VNPAY_HASH_SECRET'];
 
-    return { tmnCode, hashSecret, paymentUrl, returnUrl };
+  const paymentUrl =
+    process.env['VNPAY_URL'] ??
+    'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+
+  const returnUrl =
+    process.env['VNPAY_RETURN_URL'] ??
+    'https://udemy-backend-zo4e.onrender.com/payments/vnpay/return';
+
+  if (!tmnCode || !hashSecret) {
+    throw new InternalServerErrorException(
+      'Chưa cấu hình đầy đủ thông tin VNPay (VNPAY_TMN_CODE, VNPAY_HASH_SECRET)',
+    );
   }
+
+  return { tmnCode, hashSecret, paymentUrl, returnUrl };
+}
+
 
   /** Encode tham số theo chuẩn urlencode của VNPay (chuyển khoảng trắng %20 thành dấu +). */
   private encodeVnpValue(value: string): string {
@@ -317,52 +320,303 @@ export class PaymentsService {
   }
 
   /**
-   * Xử lý URL chuyển hướng về từ cổng VNPay (GET /payments/vnpay/return):
-   * Chỉ kiểm tra chữ ký + đọc trạng thái đơn hàng để redirect sang Frontend hoặc trả JSON.
-   * Tuyệt đối KHÔNG cập nhật đơn hàng hay cấp quyền học tại đây (FR-30, BR-12).
+   * Xử lý xác thực và cập nhật trạng thái giao dịch VNPay dùng chung cho cả Return URL và IPN.
+   * Đảm bảo:
+   * - Luôn xác thực chữ ký HMAC-SHA512 (vnp_SecureHash).
+   * - Đối chiếu mã giao dịch (vnp_TxnRef) và số tiền (vnp_Amount / 100).
+   * - Khóa bản ghi ThanhToan & DonHang trong DB Transaction (FOR UPDATE) để chống xử lý trùng lặp (idempotency).
+   * - Chỉ khi vnp_ResponseCode === '00' và vnp_TransactionStatus === '00' mới chốt đơn DaThanhToan,
+   *   cấp quyền học DangKyKhoaHoc = DangHoc và ghi nhận ThuNhapGiangVien.
    */
-  async handleVnpayReturn(query: Record<string, unknown>) {
-    const validSignature = this.verifySignature(query);
-    const params = this.normalizeParams(query);
+  private async processVerifiedVnpayCallback(query: Record<string, unknown>) {
+    if (!this.verifySignature(query)) {
+      return {
+        rspCode: '97' as const,
+        message: 'Invalid signature',
+        verified: false,
+        status: 'invalid_signature' as const,
+        responseCode: '',
+        txnRef: '',
+        amount: 0,
+        payment: null as any,
+        order: null as any,
+      };
+    }
 
+    const params = this.normalizeParams(query);
     const txnRef = params['vnp_TxnRef'] ?? '';
+    const amount = Number(params['vnp_Amount']) / 100;
     const responseCode = params['vnp_ResponseCode'] ?? '';
     const transactionStatus = params['vnp_TransactionStatus'] ?? '';
-    const amount = Number(params['vnp_Amount']) / 100;
+    const transactionNo = params['vnp_TransactionNo'] ?? null;
 
-    let status: 'success' | 'failed' | 'invalid_signature' = validSignature
-      ? 'failed'
-      : 'invalid_signature';
+    if (!txnRef || !Number.isFinite(amount) || !responseCode) {
+      return {
+        rspCode: '99' as const,
+        message: 'Invalid request',
+        verified: true,
+        status: 'failed' as const,
+        responseCode,
+        txnRef,
+        amount: 0,
+        payment: null as any,
+        order: null as any,
+      };
+    }
+
+    const payment = await this.prisma.db.orm.public.ThanhToan.where({
+      maGiaoDich: txnRef,
+      congThanhToan: 'VNPAY',
+    })
+      .include('donHang')
+      .first();
+
+    if (!payment) {
+      return {
+        rspCode: '01' as const,
+        message: 'Order not found',
+        verified: true,
+        status: 'failed' as const,
+        responseCode,
+        txnRef,
+        amount: roundMoney(amount),
+        payment: null as any,
+        order: null as any,
+      };
+    }
+
+    if (roundMoney(toNumber(payment.soTien)) !== roundMoney(amount)) {
+      return {
+        rspCode: '04' as const,
+        message: 'Invalid amount',
+        verified: true,
+        status: 'failed' as const,
+        responseCode,
+        txnRef,
+        amount: roundMoney(amount),
+        payment,
+        order: payment.donHang ?? null,
+      };
+    }
+
+    // Chống xử lý trùng: nếu giao dịch không còn ChoXuLy (đã được IPN hoặc Return xử lý trước đó)
+    // thì trả về kết quả hiện tại ngay, không ghi trùng DangKyKhoaHoc hay ThuNhapGiangVien.
+    if (payment.trangThai !== 'ChoXuLy') {
+      return {
+        rspCode: '02' as const,
+        message: 'Order already confirmed',
+        verified: true,
+        status:
+          payment.trangThai === 'ThanhCong'
+            ? ('success' as const)
+            : ('failed' as const),
+        responseCode,
+        txnRef,
+        amount: roundMoney(toNumber(payment.soTien)),
+        payment,
+        order: payment.donHang ?? null,
+      };
+    }
+
+    const isSuccess = responseCode === '00' && transactionStatus === '00';
+    let alreadyConfirmed = false;
+    let finalPaymentStatus: string = payment.trangThai;
+    let finalOrderStatus: string = payment.donHang?.trangThai ?? 'ChoThanhToan';
+    let orderRecord: any = payment.donHang ?? null;
+
+    await this.prisma.db.transaction(async (tx) => {
+      const currentPayment = await tx.orm.public.ThanhToan.where({
+        maThanhToan: payment.maThanhToan,
+      })
+        .forUpdate()
+        .first();
+
+      if (!currentPayment) {
+        throw new NotFoundException('Không tìm thấy giao dịch');
+      }
+
+      // Kiểm tra lại trạng thái sau khi lock dòng để tránh race condition khi Return và IPN tới đồng thời.
+      if (currentPayment.trangThai !== 'ChoXuLy') {
+        alreadyConfirmed = true;
+        finalPaymentStatus = currentPayment.trangThai;
+        return;
+      }
+
+      const order = await tx.orm.public.DonHang.where({
+        maDonHang: payment.maDonHang,
+      })
+        .forUpdate()
+        .first();
+
+      if (!order) {
+        throw new NotFoundException('Không tìm thấy đơn hàng');
+      }
+
+      orderRecord = order;
+      finalOrderStatus = order.trangThai;
+
+      if (roundMoney(toNumber(order.tongThanhToan)) !== roundMoney(amount)) {
+        throw new BadRequestException('Số tiền đơn hàng không khớp');
+      }
+
+      // Giao dịch thất bại hoặc khách hủy: cập nhật ThanhToan -> DaHuy/ThatBai, giữ DonHang ở ChoThanhToan.
+      if (!isSuccess) {
+        const failedStatus = responseCode === '24' ? 'DaHuy' : 'ThatBai';
+        await tx.orm.public.ThanhToan.where({
+          maThanhToan: payment.maThanhToan,
+        }).update({
+          trangThai: failedStatus,
+          maThamChieuNhaCungCap: transactionNo,
+        });
+        finalPaymentStatus = failedStatus;
+        return;
+      }
+
+      if (order.trangThai !== 'ChoThanhToan') {
+        throw new ConflictException(
+          'Đơn hàng không còn ở trạng thái chờ thanh toán',
+        );
+      }
+
+      const now = new Date();
+
+      await tx.orm.public.ThanhToan.where({
+        maThanhToan: payment.maThanhToan,
+      }).update({
+        trangThai: 'ThanhCong',
+        maThamChieuNhaCungCap: transactionNo,
+        ngayThanhToan: now,
+      });
+      finalPaymentStatus = 'ThanhCong';
+
+      await tx.orm.public.DonHang.where({
+        maDonHang: order.maDonHang,
+      }).update({
+        trangThai: 'DaThanhToan',
+      });
+      finalOrderStatus = 'DaThanhToan';
+
+      // Cấp quyền học (DangKyKhoaHoc) và ghi nhận ThuNhapGiangVien cho từng khóa học trong đơn.
+      const details = await tx.orm.public.ChiTietDonHang.where({
+        maDonHang: order.maDonHang,
+      }).all();
+
+      const commissionRate = this.commissionService.getCommissionRate();
+
+      for (const detail of details) {
+        const enrollment = await tx.orm.public.DangKyKhoaHoc.where({
+          maNguoiDung: order.maNguoiDung,
+          maKhoaHoc: detail.maKhoaHoc,
+        })
+          .forUpdate()
+          .first();
+
+        if (enrollment) {
+          if (enrollment.trangThai === 'DaThuHoi') {
+            await tx.orm.public.DangKyKhoaHoc.where({
+              maDangKy: enrollment.maDangKy,
+            }).update({
+              trangThai: 'DangHoc',
+              ngayDangKy: now,
+              ngayHoanThanh: null,
+            });
+          }
+        } else {
+          await tx.orm.public.DangKyKhoaHoc.create({
+            maNguoiDung: order.maNguoiDung,
+            maKhoaHoc: detail.maKhoaHoc,
+            trangThai: 'DangHoc',
+          });
+        }
+
+        const existingIncome =
+          await tx.orm.public.ThuNhapGiangVien.where({
+            maChiTietDonHang: detail.maChiTietDonHang,
+          }).first();
+
+        if (!existingIncome) {
+          const split = this.commissionService.calculateSplit(
+            toNumber(detail.thanhTien),
+            commissionRate,
+          );
+
+          await tx.orm.public.ThuNhapGiangVien.create({
+            maChiTietDonHang: detail.maChiTietDonHang,
+            maGiangVien: detail.maGiangVien,
+            doanhThuGoc: toDecimalString(split.doanhThuGoc),
+            tyLeHoaHong: toDecimalString(split.tyLeHoaHong),
+            tienHoaHong: toDecimalString(split.tienHoaHong),
+            thuNhapThucNhan: toDecimalString(split.thuNhapThucNhan),
+            trangThai: 'DaGhiNhan',
+          });
+        }
+      }
+    });
+
+    if (alreadyConfirmed) {
+      return {
+        rspCode: '02' as const,
+        message: 'Order already confirmed',
+        verified: true,
+        status:
+          finalPaymentStatus === 'ThanhCong'
+            ? ('success' as const)
+            : ('failed' as const),
+        responseCode,
+        txnRef,
+        amount: roundMoney(toNumber(payment.soTien)),
+        payment: { ...payment, trangThai: finalPaymentStatus },
+        order: orderRecord ? { ...orderRecord, trangThai: finalOrderStatus } : null,
+      };
+    }
+
+    return {
+      rspCode: '00' as const,
+      message: 'Confirm Success',
+      verified: true,
+      status: isSuccess ? ('success' as const) : ('failed' as const),
+      responseCode,
+      txnRef,
+      amount: roundMoney(toNumber(payment.soTien)),
+      payment: { ...payment, trangThai: finalPaymentStatus },
+      order: orderRecord ? { ...orderRecord, trangThai: finalOrderStatus } : null,
+    };
+  }
+
+  /**
+   * Xử lý URL chuyển hướng về từ cổng VNPay (GET /payments/vnpay/return):
+   * Xác thực chữ ký vnp_SecureHash, kiểm tra vnp_Amount và chốt đơn idempotent nếu giao dịch hợp lệ,
+   * sau đó redirect sang Frontend (/payment/result) hoặc trả JSON chi tiết.
+   */
+  async handleVnpayReturn(query: Record<string, unknown>) {
+    let status: 'success' | 'failed' | 'invalid_signature' = 'failed';
+    let verified = false;
+    let responseCode = '';
+    let txnRef = '';
     let orderCode = '';
     let maDonHang: number | null = null;
     let trangThaiThanhToan: string | null = null;
     let trangThaiDonHang: string | null = null;
-    let soTien = Number.isFinite(amount) ? roundMoney(amount) : 0;
+    let soTien = 0;
 
-    if (validSignature && txnRef && Number.isFinite(amount)) {
-      const payment = await this.prisma.db.orm.public.ThanhToan.where({
-        maGiaoDich: txnRef,
-        congThanhToan: 'VNPAY',
-      })
-        .include('donHang')
-        .first();
+    try {
+      const result = await this.processVerifiedVnpayCallback(query);
+      verified = result.verified;
+      status = result.status;
+      responseCode = result.responseCode;
+      txnRef = result.txnRef;
+      soTien = result.amount;
 
-      if (
-        payment &&
-        roundMoney(toNumber(payment.soTien)) === roundMoney(amount)
-      ) {
-        trangThaiThanhToan = payment.trangThai;
-        soTien = roundMoney(toNumber(payment.soTien));
-        if (payment.donHang) {
-          maDonHang = payment.donHang.maDonHang;
-          orderCode = payment.donHang.maDonHangCode;
-          trangThaiDonHang = payment.donHang.trangThai;
-        }
-
-        if (responseCode === '00' && transactionStatus === '00') {
-          status = 'success';
-        }
+      if (result.payment) {
+        trangThaiThanhToan = result.payment.trangThai;
       }
+      if (result.order) {
+        maDonHang = result.order.maDonHang;
+        orderCode = result.order.maDonHangCode;
+        trangThaiDonHang = result.order.trangThai;
+      }
+    } catch {
+      status = 'failed';
     }
 
     const frontendUrl = process.env['FRONTEND_URL'];
@@ -372,15 +626,30 @@ export class PaymentsService {
     if (frontendUrl && !wantJson) {
       const redirectUrl = new URL('/payment/result', frontendUrl);
       redirectUrl.searchParams.set('status', status);
-      if (orderCode) redirectUrl.searchParams.set('orderCode', orderCode);
-      if (txnRef) redirectUrl.searchParams.set('txnRef', txnRef);
-      if (responseCode) redirectUrl.searchParams.set('code', responseCode);
+      if (orderCode) {
+        redirectUrl.searchParams.set('orderCode', orderCode);
+        redirectUrl.searchParams.set('maDonHangCode', orderCode);
+      }
+      if (txnRef) {
+        redirectUrl.searchParams.set('txnRef', txnRef);
+        redirectUrl.searchParams.set('maGiaoDich', txnRef);
+      }
+      if (responseCode) {
+        redirectUrl.searchParams.set('code', responseCode);
+        redirectUrl.searchParams.set('responseCode', responseCode);
+      }
+      if (trangThaiDonHang) {
+        redirectUrl.searchParams.set('trangThaiDonHang', trangThaiDonHang);
+      }
+      if (trangThaiThanhToan) {
+        redirectUrl.searchParams.set('trangThaiThanhToan', trangThaiThanhToan);
+      }
 
       return { redirectUrl: redirectUrl.toString() };
     }
 
     return {
-      verified: validSignature,
+      verified,
       success: status === 'success',
       status,
       responseCode,
@@ -400,202 +669,15 @@ export class PaymentsService {
   }
 
   /**
-   * Xử lý IPN (Instant Payment Notification) từ máy chủ VNPay (FR-30, FR-31, FR-32):
-   * 1. Xác thực chữ ký HMAC-SHA512 (sai -> 97).
-   * 2. Kiểm tra tồn tại giao dịch (không thấy -> 01) và khớp số tiền (lệch -> 04).
-   * 3. Kiểm tra idempotency: giao dịch đã xử lý rồi thì trả về RspCode '02', không cấp quyền trùng (BR-14).
-   * 4. Trong DB transaction: khóa ThanhToan & DonHang (FOR UPDATE):
-   *    - Thành công ('00'): cập nhật ThanhToan -> ThanhCong, DonHang -> DaThanhToan,
-   *      tạo DangKyKhoaHoc = DangHoc (hoặc mở lại nếu từng DaThuHoi),
-   *      và ghi nhận ThuNhapGiangVien theo tỷ lệ hoa hồng hiện tại.
-   *    - Thất bại/Hủy: cập nhật ThanhToan -> DaHuy (mã 24) hoặc ThatBai, KHÔNG cấp quyền học (AC-10).
+   * Xử lý IPN (Instant Payment Notification) từ máy chủ VNPay (GET /payments/vnpay/ipn).
+   * Dùng chung logic processVerifiedVnpayCallback (idempotent, an toàn nếu Return URL đã chốt trước đó).
    */
   async handleVnpayIpn(query: Record<string, unknown>) {
     try {
-      if (!this.verifySignature(query)) {
-        return {
-          RspCode: '97',
-          Message: 'Invalid signature',
-        };
-      }
-
-      const params = this.normalizeParams(query);
-      const txnRef = params['vnp_TxnRef'];
-      const amount = Number(params['vnp_Amount']) / 100;
-      const responseCode = params['vnp_ResponseCode'];
-      const transactionStatus = params['vnp_TransactionStatus'];
-      const transactionNo = params['vnp_TransactionNo'] ?? null;
-
-      if (!txnRef || !Number.isFinite(amount) || !responseCode) {
-        return {
-          RspCode: '99',
-          Message: 'Invalid request',
-        };
-      }
-
-      const payment = await this.prisma.db.orm.public.ThanhToan.where({
-        maGiaoDich: txnRef,
-        congThanhToan: 'VNPAY',
-      }).first();
-
-      if (!payment) {
-        return {
-          RspCode: '01',
-          Message: 'Order not found',
-        };
-      }
-
-      if (roundMoney(toNumber(payment.soTien)) !== roundMoney(amount)) {
-        return {
-          RspCode: '04',
-          Message: 'Invalid amount',
-        };
-      }
-
-      if (payment.trangThai !== 'ChoXuLy') {
-        return {
-          RspCode: '02',
-          Message: 'Order already confirmed',
-        };
-      }
-
-      const isSuccess = responseCode === '00' && transactionStatus === '00';
-
-      let alreadyConfirmed = false;
-
-      await this.prisma.db.transaction(async (tx) => {
-        const currentPayment = await tx.orm.public.ThanhToan.where({
-          maThanhToan: payment.maThanhToan,
-        })
-          .forUpdate()
-          .first();
-
-        if (!currentPayment) {
-          throw new NotFoundException('Không tìm thấy giao dịch');
-        }
-
-        // Kiểm tra lại bên trong transaction sau khi lock để chặn race condition khi 2 IPN đến cùng lúc.
-        if (currentPayment.trangThai !== 'ChoXuLy') {
-          alreadyConfirmed = true;
-          return;
-        }
-
-        const order = await tx.orm.public.DonHang.where({
-          maDonHang: payment.maDonHang,
-        })
-          .forUpdate()
-          .first();
-
-        if (!order) {
-          throw new NotFoundException('Không tìm thấy đơn hàng');
-        }
-
-        if (roundMoney(toNumber(order.tongThanhToan)) !== roundMoney(amount)) {
-          throw new BadRequestException('Số tiền đơn hàng không khớp');
-        }
-
-        // Giao dịch thất bại hoặc khách hủy: giữ nguyên đơn hàng ở ChoThanhToan để cho phép thử thanh toán lại.
-        if (!isSuccess) {
-          await tx.orm.public.ThanhToan.where({
-            maThanhToan: payment.maThanhToan,
-          }).update({
-            trangThai: responseCode === '24' ? 'DaHuy' : 'ThatBai',
-            maThamChieuNhaCungCap: transactionNo,
-          });
-          return;
-        }
-
-        if (order.trangThai !== 'ChoThanhToan') {
-          throw new ConflictException(
-            'Đơn hàng không còn ở trạng thái chờ thanh toán',
-          );
-        }
-
-        const now = new Date();
-
-        await tx.orm.public.ThanhToan.where({
-          maThanhToan: payment.maThanhToan,
-        }).update({
-          trangThai: 'ThanhCong',
-          maThamChieuNhaCungCap: transactionNo,
-          ngayThanhToan: now,
-        });
-
-        await tx.orm.public.DonHang.where({
-          maDonHang: order.maDonHang,
-        }).update({
-          trangThai: 'DaThanhToan',
-        });
-
-        // Cấp quyền học (DangKyKhoaHoc) và ghi nhận ThuNhapGiangVien cho từng khóa học trong đơn.
-        const details = await tx.orm.public.ChiTietDonHang.where({
-          maDonHang: order.maDonHang,
-        }).all();
-
-        const commissionRate = this.commissionService.getCommissionRate();
-
-        for (const detail of details) {
-          const enrollment = await tx.orm.public.DangKyKhoaHoc.where({
-            maNguoiDung: order.maNguoiDung,
-            maKhoaHoc: detail.maKhoaHoc,
-          })
-            .forUpdate()
-            .first();
-
-          if (enrollment) {
-            // Nếu học viên từng hoàn tiền (DaThuHoi) rồi mua lại thì mở lại quyền học.
-            if (enrollment.trangThai === 'DaThuHoi') {
-              await tx.orm.public.DangKyKhoaHoc.where({
-                maDangKy: enrollment.maDangKy,
-              }).update({
-                trangThai: 'DangHoc',
-                ngayDangKy: now,
-                ngayHoanThanh: null,
-              });
-            }
-          } else {
-            await tx.orm.public.DangKyKhoaHoc.create({
-              maNguoiDung: order.maNguoiDung,
-              maKhoaHoc: detail.maKhoaHoc,
-              trangThai: 'DangHoc',
-            });
-          }
-
-          // Ghi nhận hoa hồng & thu nhập thực nhận của giảng viên tại thời điểm giao dịch (BR-17).
-          const existingIncome =
-            await tx.orm.public.ThuNhapGiangVien.where({
-              maChiTietDonHang: detail.maChiTietDonHang,
-            }).first();
-
-          if (!existingIncome) {
-            const split = this.commissionService.calculateSplit(
-              toNumber(detail.thanhTien),
-              commissionRate,
-            );
-
-            await tx.orm.public.ThuNhapGiangVien.create({
-              maChiTietDonHang: detail.maChiTietDonHang,
-              maGiangVien: detail.maGiangVien,
-              doanhThuGoc: toDecimalString(split.doanhThuGoc),
-              tyLeHoaHong: toDecimalString(split.tyLeHoaHong),
-              tienHoaHong: toDecimalString(split.tienHoaHong),
-              thuNhapThucNhan: toDecimalString(split.thuNhapThucNhan),
-              trangThai: 'DaGhiNhan',
-            });
-          }
-        }
-      });
-
-      if (alreadyConfirmed) {
-        return {
-          RspCode: '02',
-          Message: 'Order already confirmed',
-        };
-      }
-
+      const result = await this.processVerifiedVnpayCallback(query);
       return {
-        RspCode: '00',
-        Message: 'Confirm Success',
+        RspCode: result.rspCode,
+        Message: result.message,
       };
     } catch (error) {
       if (error instanceof NotFoundException) {
