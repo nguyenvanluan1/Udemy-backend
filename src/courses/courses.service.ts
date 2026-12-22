@@ -15,12 +15,36 @@ export class CoursesService {
   constructor(private prisma: PrismaService) {}
 
   // Lấy danh sách khóa học đã được duyệt
-  async findAll(page = 1, limit = 12) {
-    const allCourses = await this.prisma.db.orm.public.KhoaHoc.where({
+
+  async findAll(
+    page = 1,
+    limit = 12,
+    keyword?: string,
+    maDanhMuc?: number,
+    trinhDo?: string,
+  ) {
+    const searchKeyword = keyword?.trim();
+    const searchLevel = trinhDo?.trim();
+
+    let query = this.prisma.db.orm.public.KhoaHoc.where({
       trangThai: 'DaDuyet',
-    })
-      .include('giangVien')
-      .all();
+    });
+
+    if (searchKeyword) {
+      query = query.where((course) =>
+        course.tenKhoaHoc.ilike(`%${searchKeyword}%`),
+      );
+    }
+
+    if (maDanhMuc !== undefined) {
+      query = query.where({ maDanhMuc });
+    }
+
+    if (searchLevel) {
+      query = query.where({ trinhDo: searchLevel });
+    }
+
+    const allCourses = await query.include('giangVien').all();
 
     const total = allCourses.length;
     const totalPages = Math.ceil(total / limit);
@@ -31,6 +55,7 @@ export class CoursesService {
       .map((course) => ({
         id: course.maKhoaHoc,
         title: course.tenKhoaHoc,
+        trinhDo: course.trinhDo,
         slug: course.duongDan,
         thumbnailUrl: course.anhBia,
         price: Number(course.giaKhuyenMai ?? course.giaGoc),
@@ -45,8 +70,10 @@ export class CoursesService {
       total,
       page,
       limit,
+      totalPages,
     };
   }
+
   async findAllForAdmin(page = 1, limit = 12) {
     const allCourses =
       await this.prisma.db.orm.public.KhoaHoc.include('giangVien').all();

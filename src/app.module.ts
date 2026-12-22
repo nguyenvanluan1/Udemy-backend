@@ -23,6 +23,7 @@ import { ReportsModule } from './reports/reports.module';
 import { CoursesModule } from './courses/courses.module';
 import { SectionsModule } from './sections/sections.module';
 import { LessonsModule } from './lessons/lessons.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -63,6 +64,8 @@ import { LessonsModule } from './lessons/lessons.module';
     CoursesModule,
     SectionsModule,
     LessonsModule,
+    ReviewsModule,
+
     VodModule,
   ],
   controllers: [AppController],
