@@ -70,7 +70,9 @@ export class ReviewsService {
       maKhoaHoc,
       trangThai: 'HienThi',
     })
-      .include('nguoiDung')
+      .include('nguoiDung', (u) =>
+        u.select('maNguoiDung', 'hoTen', 'anhDaiDien'),
+      )
       .all();
   }
 
