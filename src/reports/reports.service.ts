@@ -10,7 +10,10 @@ const PAID_ORDER_STATUSES = [
   'DaHoanTien',
 ] as const;
 
-function formatPeriodKey(date: Date, groupBy: 'day' | 'month' | 'year'): string {
+function formatPeriodKey(
+  date: Date,
+  groupBy: 'day' | 'month' | 'year',
+): string {
   const iso = date.toISOString();
   if (groupBy === 'day') return iso.slice(0, 10);
   if (groupBy === 'year') return iso.slice(0, 4);
@@ -82,7 +85,9 @@ export class ReportsService {
       ordersQuery
         .include('chiTietDonHang', (ct) =>
           ct
-            .include('khoaHoc', (k) => k.select('maKhoaHoc', 'tenKhoaHoc', 'anhBia'))
+            .include('khoaHoc', (k) =>
+              k.select('maKhoaHoc', 'tenKhoaHoc', 'anhBia'),
+            )
             .include('giangVien', (g) =>
               g.select('maNguoiDung', 'hoTen', 'email'),
             ),
@@ -218,8 +223,7 @@ export class ReportsService {
             instructorEntry.hoaHongNenTang + toNumber(earning.tienHoaHong),
           );
           instructorEntry.thuNhapThucNhan = roundMoney(
-            instructorEntry.thuNhapThucNhan +
-              toNumber(earning.thuNhapThucNhan),
+            instructorEntry.thuNhapThucNhan + toNumber(earning.thuNhapThucNhan),
           );
         }
         instructorMap.set(ct.maGiangVien, instructorEntry);
@@ -302,6 +306,66 @@ export class ReportsService {
       tongSoGiaoDich: payments.length,
       theoTrangThai: byStatus,
       theoCongThanhToan: byGateway,
+    };
+  }
+
+  /**
+   * Thống kê tổng quan số lượng người dùng theo từng vai trò (bổ sung cho Admin Dashboard - FR-50):
+   * - tongNguoiDung: Tổng tất cả tài khoản hiện có trong bảng NguoiDung.
+   * - tongHocVien: Số người dùng có vai trò Student / HocVien.
+   * - tongGiangVien: Số người dùng có vai trò Instructor / GiangVien.
+   * - tongAdmin: Số người dùng có vai trò Admin / QuanTri.
+   */
+  async getUserSummary() {
+    // Bước 1: Lấy toàn bộ danh sách vai trò từ bảng VaiTro để dò đúng maVaiTro động
+    // (tránh việc hardcode cứng ID = 1, 2, 3 vì mỗi DB seed có thể sinh ID khác nhau).
+    const roles = await this.prisma.db.orm.public.VaiTro.all();
+
+    // Hàm phụ trợ: tìm mã vai trò (maVaiTro) khớp với các tên tiếng Anh/Việt có thể có trong DB.
+    const findRoleId = (keywords: string[]) =>
+      roles.find((r: any) =>
+        keywords.includes(
+          String(r.tenVaiTro ?? '')
+            .trim()
+            .toLowerCase(),
+        ),
+      )?.maVaiTro;
+
+    const studentRoleId = findRoleId(['student', 'hocvien', 'học viên']);
+    const instructorRoleId = findRoleId([
+      'instructor',
+      'giangvien',
+      'giảng viên',
+    ]);
+    const adminRoleId = findRoleId(['admin', 'quantri', 'quản trị']);
+
+    // Hàm phụ trợ: đếm số lượng người dùng theo maVaiTro.
+    // Nếu không tìm thấy vai trò tương ứng trong DB thì trả về 0 để không bị lỗi.
+    const countByRole = async (maVaiTro?: number): Promise<number> => {
+      if (!maVaiTro) return 0;
+      const res = await this.prisma.db.orm.public.NguoiDung.where({
+        maVaiTro,
+      }).aggregate((agg) => ({ total: agg.count() }));
+      return res.total;
+    };
+
+    // Bước 2: Chạy song song 4 truy vấn đếm bằng Promise.all để tối ưu tốc độ phản hồi API.
+    const [{ total: tongNguoiDung }, tongHocVien, tongGiangVien, tongAdmin] =
+      await Promise.all([
+        this.prisma.db.orm.public.NguoiDung.aggregate((agg) => ({
+          total: agg.count(),
+        })),
+        countByRole(studentRoleId),
+        countByRole(instructorRoleId),
+        countByRole(adminRoleId),
+      ]);
+
+    // Bước 3: Trả về kết quả gọn gàng cho Frontend hiển thị lên các thẻ thống kê.
+    return {
+      tongNguoiDung,
+      tongHocVien,
+      tongGiangVien,
+      tongAdmin,
     };
   }
 }
