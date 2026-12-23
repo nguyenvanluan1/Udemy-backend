@@ -3,10 +3,7 @@ import { CommissionService } from '../commission/commission.service';
 import { JwtAuthGuard } from '../common/auth/jwt-auth.guard';
 import { Roles } from '../common/auth/roles.decorator';
 import { RolesGuard } from '../common/auth/roles.guard';
-import {
-  QueryRevenueReportDto,
-  UpdateCommissionDto,
-} from './dto/reports.dto';
+import { QueryRevenueReportDto, UpdateCommissionDto } from './dto/reports.dto';
 import { ReportsService } from './reports.service';
 
 /**
@@ -37,6 +34,11 @@ export class AdminReportsController {
   @Get('settings/commission')
   getCommission() {
     return this.commissionService.getCommissionConfig();
+  }
+  // xem nguoi dung
+  @Get('reports/users-summary')
+  getUserSummary() {
+    return this.reportsService.getUserSummary();
   }
 
   /** Cập nhật tỷ lệ hoa hồng nền tảng (%). */
