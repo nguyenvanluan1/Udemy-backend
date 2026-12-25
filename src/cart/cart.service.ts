@@ -107,6 +107,7 @@ export class CartService {
 
     return {
       items,
+      soLuong: items.length,
       quantity: items.length,
       tongTienGoc,
       tongTienTamTinh,

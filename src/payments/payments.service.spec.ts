@@ -62,6 +62,7 @@ describe('PaymentsService (VNPay)', () => {
     const enrollmentCreates: any[] = [];
     const enrollmentUpdates: any[] = [];
     const incomeCreates: any[] = [];
+    const cartDeletes: number[] = [];
 
     const makeOrm = () => ({
       public: {
@@ -125,6 +126,16 @@ describe('PaymentsService (VNPay)', () => {
             return data;
           },
         },
+        ChiTietGioHang: {
+          where: () => ({
+            where: () => ({
+              deleteAndCount: async () => {
+                cartDeletes.push(1);
+                return 1;
+              },
+            }),
+          }),
+        },
       },
     });
 
@@ -147,6 +158,7 @@ describe('PaymentsService (VNPay)', () => {
       enrollmentCreates,
       enrollmentUpdates,
       incomeCreates,
+      cartDeletes,
     };
   }
 
@@ -277,7 +289,7 @@ describe('PaymentsService (VNPay)', () => {
   });
 
   it('marks payment cancelled/failed without granting enrollment when VNPay fails', async () => {
-    const { service, paymentUpdates, orderUpdates, enrollmentCreates } =
+    const { service, paymentUpdates, orderUpdates, enrollmentCreates, cartDeletes } =
       createServiceWithMocks();
 
     const params = {
@@ -297,11 +309,12 @@ describe('PaymentsService (VNPay)', () => {
     expect(paymentUpdates[0]).toMatchObject({ trangThai: 'DaHuy' });
     expect(orderUpdates).toHaveLength(0);
     expect(enrollmentCreates).toHaveLength(0);
+    expect(cartDeletes).toHaveLength(0);
   });
 
   it('handleVnpayReturn verifies signature, confirms order idempotently, and prevents duplicate IPN processing', async () => {
     delete process.env['FRONTEND_URL'];
-    const { service, paymentUpdates, orderUpdates, enrollmentCreates, incomeCreates } =
+    const { service, paymentUpdates, orderUpdates, enrollmentCreates, incomeCreates, cartDeletes } =
       createServiceWithMocks();
 
     const params = {
@@ -329,12 +342,14 @@ describe('PaymentsService (VNPay)', () => {
     expect(orderUpdates).toHaveLength(1);
     expect(enrollmentCreates).toHaveLength(1);
     expect(incomeCreates).toHaveLength(1);
+    expect(cartDeletes).toHaveLength(1);
 
     // Calling IPN afterwards must be idempotent and not duplicate enrollment or income
     const ipnRes = await service.handleVnpayIpn({ ...params, vnp_SecureHash });
     expect(ipnRes).toEqual({ RspCode: '02', Message: 'Order already confirmed' });
     expect(enrollmentCreates).toHaveLength(1);
     expect(incomeCreates).toHaveLength(1);
+    expect(cartDeletes).toHaveLength(1);
   });
 
   it('handleVnpayReturn rejects invalid signature and does not modify DB state', async () => {

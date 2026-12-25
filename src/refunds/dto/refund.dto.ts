@@ -21,9 +21,7 @@ export class CreateRefundDto {
   /** Lý do yêu cầu hoàn tiền (bắt buộc). */
   @IsString()
   @IsNotEmpty({ message: 'Vui lòng cung cấp lý do hoàn tiền' })
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   lyDo: string;
 }
 
@@ -42,9 +40,7 @@ export class ProcessRefundDto {
   /** Ghi chú của quản trị viên (bắt buộc nhập khi từ chối hoàn tiền theo FR-35). */
   @IsOptional()
   @IsString()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   ghiChuQuanTri?: string;
 
   /** Số tiền hoàn thực tế (tùy chọn; mặc định hoàn 100% tongThanhToan của đơn hàng). */
