@@ -320,12 +320,13 @@ export class OrdersService {
             trangThai: 'DaGhiNhan',
           });
         }
-      }
-
-      // Xóa các khóa học vừa đặt đơn khỏi giỏ hàng của học viên.
+              // Xóa các khóa học vừa đặt đơn khỏi giỏ hàng của học viên.
       await tx.orm.public.ChiTietGioHang.where({ maNguoiDung })
         .where((c) => c.maKhoaHoc.in(courseIds))
         .deleteAndCount();
+      }
+
+
 
       return this.serializeOrder({
         ...createdOrder,

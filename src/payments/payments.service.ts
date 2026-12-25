@@ -551,6 +551,16 @@ private getConfig() {
           });
         }
       }
+
+      // Chỉ xóa các khóa học đã mua khỏi giỏ hàng sau khi thanh toán thành công.
+      const purchasedCourseIds = details.map((d) => d.maKhoaHoc);
+      if (purchasedCourseIds.length > 0) {
+        await tx.orm.public.ChiTietGioHang.where({
+          maNguoiDung: order.maNguoiDung,
+        })
+          .where((c) => c.maKhoaHoc.in(purchasedCourseIds))
+          .deleteAndCount();
+      }
     });
 
     if (alreadyConfirmed) {

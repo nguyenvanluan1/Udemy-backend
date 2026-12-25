@@ -57,10 +57,7 @@ import { ReviewsModule } from './reviews/reviews.module';
     RefundsModule,
     EarningsModule,
     ReportsModule,
-    CartModule,
-    AuthModule,
-    UsersModule,
-    CategoriesModule,
+    
     CoursesModule,
     SectionsModule,
     LessonsModule,
