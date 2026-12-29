@@ -10,11 +10,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 import { ReorderLessonsDto } from './dto/reorder-lessons.dto';
+import { CertificatesService } from '../certificates/certificates.service';
 
 @Injectable()
 export class LessonsService {
-  constructor(private readonly prisma: PrismaService) {}
-
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly certificatesService: CertificatesService,
+  ) {}
   // Kiểm tra chương và khóa học
   private async getSectionAndCourse(sectionId: number) {
     const section = await this.prisma.db.orm.public.ChuongHoc.where({
@@ -304,7 +307,76 @@ export class LessonsService {
 
     return this.findAll(sectionId, instructorId);
   }
+  // Học viên đánh dấu hoàn thành bài học tài liệu hoặc văn bản.
+  async completeLesson(lessonId: number, userId: number) {
+    const lesson = await this.prisma.db.orm.public.BaiHoc.where({
+      maBaiHoc: lessonId,
+    }).first();
 
+    if (!lesson) {
+      throw new NotFoundException('Bài học không tồn tại');
+    }
+
+    // Không cho đánh dấu hoàn thành video bằng API này.
+    if (lesson.loaiBaiHoc === 'Video') {
+      throw new BadRequestException(
+        'Bài học video phải được hoàn thành thông qua hệ thống theo dõi video',
+      );
+    }
+
+    if (lesson.loaiBaiHoc !== 'TaiLieu' && lesson.loaiBaiHoc !== 'VanBan') {
+      throw new BadRequestException('Loại bài học không hợp lệ');
+    }
+
+    const { course } = await this.getSectionAndCourse(lesson.maChuongHoc);
+
+    // Chỉ học viên đã đăng ký khóa học mới được hoàn thành bài học.
+    await this.checkStudentEnrollment(course.maKhoaHoc, userId);
+
+    const existingProgress = await this.prisma.db.orm.public.TienDoBaiHoc.where(
+      {
+        maNguoiDung: userId,
+        maBaiHoc: lessonId,
+      },
+    ).first();
+
+    const now = new Date();
+
+    if (existingProgress) {
+      await this.prisma.db.orm.public.TienDoBaiHoc.where({
+        maTienDo: existingProgress.maTienDo,
+      }).update({
+        daHoanThanh: true,
+        phanTramDaXem: 100,
+        ngayHoanThanh: existingProgress.ngayHoanThanh ?? now,
+        lanTruyCapCuoi: now,
+      });
+    } else {
+      await this.prisma.db.orm.public.TienDoBaiHoc.create({
+        maNguoiDung: userId,
+        maBaiHoc: lessonId,
+        daHoanThanh: true,
+        viTriXemCuoi: 0,
+        phanTramDaXem: 100,
+        ngayHoanThanh: now,
+        lanTruyCapCuoi: now,
+      });
+    }
+
+    // Kiểm tra điều kiện cấp chứng chỉ.
+    const certificate = await this.certificatesService.issueIfEligible(
+      userId,
+      course.maKhoaHoc,
+    );
+
+    return {
+      success: true,
+      message: 'Đã hoàn thành bài học',
+      lessonId,
+      isCompleted: true,
+      certificate,
+    };
+  }
   // Cập nhật thứ tự, tránh trùng unique maChuongHoc + thuTu
   private async reorderRecords(lessons: any[]) {
     for (const lesson of lessons) {
