@@ -62,7 +62,15 @@ export class LessonsController {
   ) {
     return this.lessonsService.create(sectionId, req.user.maNguoiDung, dto);
   }
-
+  // Học viên đánh dấu hoàn thành bài học tài liệu hoặc văn bản.
+  @Post('lessons/:lessonId/complete')
+  @Roles('HocVien')
+  completeLesson(
+    @Param('lessonId', ParseIntPipe) lessonId: number,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.lessonsService.completeLesson(lessonId, req.user.maNguoiDung);
+  }
   // Chỉ giảng viên được cập nhật bài học
   @Put('lessons/:id')
   @Roles('GiangVien')

@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { R2Service } from './r2.service';
+import { CertificatesService } from '../certificates/certificates.service';
 
 @Injectable()
 export class VodService {
@@ -16,6 +17,7 @@ export class VodService {
     private readonly videoQueue: Queue,
     private readonly prisma: PrismaService,
     private readonly r2Service: R2Service,
+    private readonly certificatesService: CertificatesService,
   ) {}
   // Kiểm tra bài học có thuộc khóa học của giảng viên không
   private async getOwnedLesson(lessonId: number, userId: number) {
@@ -296,9 +298,7 @@ export class VodService {
       Math.round((safeCurrentTime / duration) * 100),
     );
 
-    // Đánh dấu hoàn thành khi đã xem đến ít nhất 90%
-    const completed = percentWatched >= 90;
-
+    // Lấy tiến độ hiện tại của học viên.
     const existingProgress = await this.prisma.db.orm.public.TienDoBaiHoc.where(
       {
         maNguoiDung: userId,
@@ -306,10 +306,20 @@ export class VodService {
       },
     ).first();
 
+    // Khi đã hoàn thành thì giữ trạng thái hoàn thành,
+    // không cho những lần cập nhật sau làm mất trạng thái này.
+    const completed =
+      existingProgress?.daHoanThanh === true || percentWatched >= 90;
+
+    const now = new Date();
+
     const progressData = {
       viTriXemCuoi: Math.floor(safeCurrentTime),
       phanTramDaXem: percentWatched,
       daHoanThanh: completed,
+      ngayHoanThanh: completed
+        ? (existingProgress?.ngayHoanThanh ?? now)
+        : null,
     };
 
     if (existingProgress) {
@@ -325,12 +335,39 @@ export class VodService {
       });
     }
 
+    // Nếu video đã hoàn thành, kiểm tra điều kiện cấp chứng chỉ.
+    let certificate = null;
+
+    if (completed) {
+      const lesson = await this.prisma.db.orm.public.BaiHoc.where({
+        maBaiHoc: lessonId,
+      }).first();
+
+      if (!lesson) {
+        throw new NotFoundException('Không tìm thấy bài học');
+      }
+
+      const chapter = await this.prisma.db.orm.public.ChuongHoc.where({
+        maChuongHoc: lesson.maChuongHoc,
+      }).first();
+
+      if (!chapter) {
+        throw new NotFoundException('Không tìm thấy chương học');
+      }
+
+      certificate = await this.certificatesService.issueIfEligible(
+        userId,
+        chapter.maKhoaHoc,
+      );
+    }
+
     return {
       success: true,
       lessonId,
       lastPositionSec: progressData.viTriXemCuoi,
       watchedPercent: progressData.phanTramDaXem,
       isCompleted: progressData.daHoanThanh,
+      certificate,
     };
   }
 }
